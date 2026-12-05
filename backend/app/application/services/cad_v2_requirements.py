@@ -179,6 +179,8 @@ def _explicit_requirements(prompt: str, clarification: list[dict[str, str]] | No
 
         hole_context = bool(re.search(r"孔|\bholes?\b", " ".join(sources[:index+1]), re.I))
         if hole_context:
+            for match in re.finditer(r"不打孔|不开孔|无孔", text):
+                record(("hole_count",), index, match.group(), kind="hole_count", count=0)
             for match in PITCH_PAIR.finditer(text):
                 x, unit_x, y, unit_y = match.groups()
                 for axis, number, unit in (("x", x, unit_x or unit_y), ("y", y, unit_y)):

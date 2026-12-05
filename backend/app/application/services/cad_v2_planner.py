@@ -144,11 +144,13 @@ def _plate_fields(prompt: str, default_unit: str, question: str = "") -> tuple[d
     if bare and len(asked) == 1 and not _asks_hole_count(question):
         record(asked[0], bare.group("value"), bare.group("unit"))
         text = ""
+    plain_plate = bool(re.search(r"不打孔|不开孔|无孔", text))
+    text = re.sub(r"不打孔|不开孔|无孔", "", text)
     has_holes = bool(re.search(r"孔|holes?", text, re.I)) or any(key.startswith("pitch_") or key == "hole_diameter" for key in fields)
     through = bool(re.search(r"通孔|through", text, re.I))
     centered = bool(re.search(r"四角|居中|中心对称|对称布置|centered|centred", text, re.I))
     count = None
-    counts: list[int] = []
+    counts: list[int] = [0] if plain_plate else []
 
     def count_holes(match):
         amount = _hole_count_number(match.group("count"))
@@ -227,6 +229,10 @@ def _plate_requirements(prompt: str, clarification: list[dict[str, str]] | None)
         labels["hole_count"] = "孔数量"
         names = "、".join(labels[key] for key in labels if key in conflicts)
         raise RequirementError(f"{names}存在互相矛盾的数值，请明确最终值及单位", details={"missing": sorted(conflicts)})
+    if count == 0 and not clarification:
+        if through or centered or any(key in values for key in ("hole_diameter", "pitch_x", "pitch_y")):
+            raise RequirementError("无孔要求与孔特征冲突，请确认孔的数量", details={"missing": ["hole_count"]})
+        holes, count = False, None
     if count is not None and not holes:
         return None
     if count not in {None, 4}:

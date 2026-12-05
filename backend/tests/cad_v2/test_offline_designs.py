@@ -52,3 +52,16 @@ async def test_separator_between_thickness_and_quantity(separator):
 async def test_reject_intersecting_or_tangent_holes_before_build(pitch, axis):
     with pytest.raises(ParameterError, match=axis):
         await plan(PLATE + "孔距" + pitch, "plate")
+
+
+@pytest.mark.parametrize("phrase", ["不打孔", "不开孔", "无孔", "0个孔"])
+async def test_explicit_plain_plate_has_zero_hole_check(phrase):
+    design = await plan("80×50×8mm安装板，" + phrase, "plain")
+    checks = design.metadata["requirements"]["requirements"]
+    assert any(c["kind"] == "hole_count" and c["count"] == 0 for c in checks)
+    assert [feature.type for feature in design.features] == ["Box"]
+
+
+async def test_no_holes_and_positive_pattern_conflict():
+    with pytest.raises(RequirementError, match="孔数量"):
+        await plan(PLATE + "孔距60×30，不打孔", "plate")
