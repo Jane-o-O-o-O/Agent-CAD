@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.application.services.cad_v2_dimensions import NUMBER, UNIT, UNITS
+from app.application.services.cad_v2_dimensions import DIAMETER, NUMBER, UNIT, UNITS
 from app.domain.cad_v2.compiler import UNIT_TO_MM
 from app.domain.cad_v2.errors import RequirementError, SchemaValidationError
 from app.domain.cad_v2.requirements import GeometryRequirement, RequirementExtraction, RequirementSet
@@ -44,11 +44,11 @@ def _negated(text: str, start: int) -> bool:
 
 
 def _global_hole_counts(text: str):
-    pattern = (r"(?<![A-Za-z0-9])(?P<count>[0-9]+|[零〇一二两三四五六七八九十]|zero|one|two|three|four|five|six|seven|eight|nine|ten)"
-               r"\s*(?:个|处)?\s*(?:(?:直径|孔径|diameter)\s*" + NUMBER + r"\s*(?:" + UNIT + r")?\s*(?:的)?\s*)?(?:通孔|盲孔|孔|holes?\b)")
+    pattern = (r"(?<![A-Za-z0-9.])(?P<count>[0-9]+|[零〇一二两三四五六七八九十]|zero|one|two|three|four|five|six|seven|eight|nine|ten)"
+               rf"\s*(?:个|处)?\s*(?:{DIAMETER}\s*{NUMBER}\s*{UNIT}?\s*的?\s*)?(?:通孔|盲孔|孔|holes?\b)")
     for match in re.finditer(pattern, text, re.I):
         prefix = text[:match.start()]
-        if re.search(r"第\s*$", prefix) or _negated(text, match.start()):
+        if re.search(rf"(?:第|{DIAMETER})\s*$", prefix, re.I) or _negated(text, match.start()):
             continue
         clause = re.split(r"[,，;；。\n]", prefix)[-1]
         local = re.search(r"底板|立板|侧板|顶板|每(?:个|块|侧|面)|零件[一二三四五六七八九十0-9]+|\b(?:each|per)\b|\b(?:bottom|top|left|right)\s+plate\b", clause, re.I)
@@ -189,7 +189,7 @@ def _explicit_requirements(prompt: str, clarification: list[dict[str, str]] | No
             for clause in re.finditer(r"[^,，;；。\n]+", text):
                 if not re.search(r"孔|\bholes?\b", clause.group(), re.I):
                     continue
-                for match in re.finditer(r"(?:直径|diameter|[ØøφΦ])\s*(?:改为|为|是|=|to)?\s*" + MEASURE, clause.group(), re.I):
+                for match in re.finditer(DIAMETER + r"\s*(?:改为|为|是|=|to)?\s*" + MEASURE, clause.group(), re.I):
                     record(("hole_diameter",), index, match.group(), kind="hole_diameter", value=_measurement(match, fallback))
             for match in re.finditer(r"通孔|\bthrough(?:\s+holes?)?\b|盲孔|\bblind(?:\s+holes?)?\b", text, re.I):
                 record(("hole_through",), index, match.group(), kind="hole_through", through=bool(re.search(r"通孔|through", match.group(), re.I)))

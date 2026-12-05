@@ -1,0 +1,22 @@
+"""Offline requests must keep independent, source-grounded design checks."""
+import pytest
+
+from app.application.services.cad_v2_planner import plan
+from app.application.services.cad_v2_requirements import deterministic_requirements
+
+
+@pytest.mark.parametrize("symbol", ["φ", "Φ", "Ø", "ø", "⌀"])
+async def test_symbolic_diameter_is_not_a_hole_count(symbol):
+    prompt = f"80×50×8mm安装板，四角4个{symbol}6.5通孔，水平孔距60，垂直孔距30"
+    design = await plan(prompt, "plate")
+    checks = {item["kind"]: item for item in design.metadata["requirements"]["requirements"]}
+    assert checks["hole_count"]["count"] == 4
+    assert checks["hole_diameter"]["value"] == 6.5
+    assert checks["hole_count"]["source_quote"] == f"4个{symbol}6.5通孔"
+
+
+@pytest.mark.parametrize("text", ["φ6通孔", "Ø 8通孔", "孔径 6.5通孔"])
+def test_diameter_alone_does_not_imply_quantity(text):
+    requirements = deterministic_requirements(text).requirements
+    assert not any(item.kind == "hole_count" for item in requirements)
+    assert any(item.kind == "hole_diameter" for item in requirements)

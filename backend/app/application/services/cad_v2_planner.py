@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.application.services.cad_v2_dimensions import NUMBER as DECIMAL, UNIT as UNIT_PATTERN, UNITS as UNIT_NAMES
+from app.application.services.cad_v2_dimensions import DIAMETER, NUMBER as DECIMAL, UNIT as UNIT_PATTERN, UNITS as UNIT_NAMES
 from app.domain.cad_v2.compiler import UNIT_TO_MM, compile_ir
 from app.domain.cad_v2.errors import DependencyError, InfrastructureError, ParameterError, RequirementCoverageError, RequirementError, SchemaValidationError
 from app.domain.cad_v2.models import CADDocumentIR
@@ -28,7 +28,7 @@ PLATE_LABELS = {
     "length": (r"长(?:度)?|length", "长度"),
     "width": (r"宽(?:度)?|width", "宽度"),
     "thickness": (r"厚(?:度)?|thickness", "厚度"),
-    "hole_diameter": (r"孔(?:的)?直径|孔径|直径|diameter|[ØøφΦ]", "孔径"),
+    "hole_diameter": (r"孔(?:的)?直径|" + DIAMETER, "孔径"),
     "pitch_x": (r"(?:孔中心的)?水平距离|水平(?:孔中心|中心|孔)?距|横向(?:中心)?距|孔距[xX]|x(?:pitch|spacing)|horizontal(?:distance|spacing|pitch)", "水平孔中心距"),
     "pitch_y": (r"(?:孔中心的)?垂直距离|垂直(?:孔中心|中心|孔)?距|纵向(?:中心)?距|孔距[yY]|y(?:pitch|spacing)|vertical(?:distance|spacing|pitch)", "垂直孔中心距"),
 }
