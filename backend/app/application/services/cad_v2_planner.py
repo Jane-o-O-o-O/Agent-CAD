@@ -104,7 +104,9 @@ def _corrects_hole_count(fragment: str) -> bool:
 
 def _plate_fields(prompt: str, default_unit: str, question: str = "") -> tuple[dict, set, bool, int | None, bool, bool] | None:
     """Consume every word before admitting the offline grammar, including answers."""
-    text = re.sub(r"[\s，,。;；：:、]", "", prompt).rstrip(".")
+    # Keep adjacent quantities separate until the dimension labels are consumed.
+    text = re.sub(r"(?<=\d)[\s，,。;；：:、]+(?=\d)", "|", prompt)
+    text = re.sub(r"[\s，,。;；：:、]", "", text).rstrip(".")
     fields: dict[str, float] = {}
     conflicts: set[str] = set()
     scalar = r"(?P<value>[0-9]+(?:\.[0-9]+)?)(?P<unit>" + UNIT_PATTERN + r")?"
@@ -136,6 +138,7 @@ def _plate_fields(prompt: str, default_unit: str, question: str = "") -> tuple[d
             record(key, match.group("value"), match.group("unit"))
             return ""
         text = pattern.sub(measure, text)
+    text = text.strip("|")
     bare = re.fullmatch(scalar, text, re.I)
     asked = [key for key, (_, label) in PLATE_LABELS.items() if label in question]
     if bare and len(asked) == 1 and not _asks_hole_count(question):
@@ -176,7 +179,7 @@ def _plate_fields(prompt: str, default_unit: str, question: str = "") -> tuple[d
         count = 4
     text = re.sub(r"(?:单位|units?)(?:为|是|=)?(?:" + UNIT_PATTERN + r")", "", text, flags=re.I)
     tokens = r"(?:安装板|矩形板|平板|plate|矩形|rectangle|在四角|四角|居中对称|居中|中心对称|对称布置|centered|centred|孔阵列|孔中心的|安装孔|通孔|throughholes?|through|holes?|孔|请|帮我|生成|创建|制作|做|一块|一个|在|开|打|设置|添加|的|并且|以及|并|和|是|为|全部|都是|均为|改成|改为|设为|设置为|更正为|纠正为|最终|以|为准|需要)"
-    if not re.fullmatch(tokens + "*", text, re.I):
+    if not all(re.fullmatch(tokens + "*", part, re.I) for part in text.split("|")):
         return None
     return fields, conflicts, has_holes, count, through, centered
 

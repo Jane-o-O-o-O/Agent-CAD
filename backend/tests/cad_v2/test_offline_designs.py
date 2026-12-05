@@ -36,3 +36,11 @@ async def test_pitch_pair_has_two_independent_checks(pair):
 async def test_pitch_pair_cannot_override_explicit_pitch():
     with pytest.raises(RequirementError, match="水平孔中心距"):
         await plan(PLATE + "孔距60×30，水平孔距50", "plate")
+
+
+@pytest.mark.parametrize("separator", ["，", ", ", " "])
+async def test_separator_between_thickness_and_quantity(separator):
+    prompt = f"安装板长80宽50厚8{separator}4个φ6通孔，居中，孔距60×30"
+    design = await plan(prompt, "plate")
+    assert design.parameters["height"].value == 8
+    assert len(design.features[-1].params.positions) == 4
