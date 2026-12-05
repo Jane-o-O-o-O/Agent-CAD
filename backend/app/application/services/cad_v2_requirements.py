@@ -7,15 +7,13 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.application.services.cad_v2_dimensions import NUMBER, UNIT, UNITS
 from app.domain.cad_v2.compiler import UNIT_TO_MM
 from app.domain.cad_v2.errors import RequirementError, SchemaValidationError
 from app.domain.cad_v2.requirements import GeometryRequirement, RequirementExtraction, RequirementSet
 from app.infrastructure.cad_v2.model_gateway import ModelConfig, StructuredModelGateway
 
 
-NUMBER = r"[0-9]+(?:\.[0-9]+)?"
-UNITS = {"mm": "mm", "毫米": "mm", "cm": "cm", "厘米": "cm", "m": "m", "米": "m", "inch": "inch", "inches": "inch", "英寸": "inch"}
-UNIT = r"(?:mm|cm|m|inches|inch|毫米|厘米|米|英寸)"
 MEASURE = r"(?P<number>" + NUMBER + r")\s*(?P<unit>" + UNIT + r")?"
 COUNTS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10,
           "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}

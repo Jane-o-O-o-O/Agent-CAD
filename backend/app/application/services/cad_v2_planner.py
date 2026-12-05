@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.application.services.cad_v2_dimensions import NUMBER as DECIMAL, UNIT as UNIT_PATTERN, UNITS as UNIT_NAMES
 from app.domain.cad_v2.compiler import UNIT_TO_MM, compile_ir
 from app.domain.cad_v2.errors import DependencyError, InfrastructureError, ParameterError, RequirementCoverageError, RequirementError, SchemaValidationError
 from app.domain.cad_v2.models import CADDocumentIR
@@ -14,9 +15,7 @@ from app.domain.cad_v2.requirements import require_coverage
 from app.application.services.cad_v2_requirements import deterministic_requirements, extract_requirements
 from app.infrastructure.cad_v2.model_gateway import ModelConfig, StructuredModelGateway
 
-NUMBER = r"([0-9]+(?:\.[0-9]+)?)"
-UNIT_NAMES = {"mm": "mm", "毫米": "mm", "cm": "cm", "厘米": "cm", "m": "m", "米": "m", "inch": "inch", "inches": "inch", "英寸": "inch"}
-UNIT_PATTERN = r"(?:mm|cm|m|inches|inch|毫米|厘米|米|英寸)"
+NUMBER = f"({DECIMAL})"
 
 
 def _explicit_units(prompt: str) -> set[str]:
