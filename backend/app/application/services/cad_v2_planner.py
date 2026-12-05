@@ -29,7 +29,7 @@ def _explicit_units(prompt: str) -> set[str]:
 PLATE_LABELS = {
     "length": (r"长(?:度)?|length", "长度"),
     "width": (r"宽(?:度)?|width", "宽度"),
-    "thickness": (r"厚(?:度)?|thickness", "厚度"),
+    "thickness": (r"厚(?:度)?|高(?:度)?|thickness|height", "厚度"),
     "hole_diameter": (r"孔(?:的)?直径|" + DIAMETER, "孔径"),
     "pitch_x": (r"(?:孔中心的)?水平距离|水平(?:孔中心|中心|孔)?距|横向(?:中心)?距|孔距[xX]|x(?:pitch|spacing)|horizontal(?:distance|spacing|pitch)", "水平孔中心距"),
     "pitch_y": (r"(?:孔中心的)?垂直距离|垂直(?:孔中心|中心|孔)?距|纵向(?:中心)?距|孔距[yY]|y(?:pitch|spacing)|vertical(?:distance|spacing|pitch)", "垂直孔中心距"),
@@ -180,14 +180,14 @@ def _plate_fields(prompt: str, default_unit: str, question: str = "") -> tuple[d
     elif has_holes and "四角" in text:
         count = 4
     text = re.sub(r"(?:单位|units?)(?:为|是|=)?(?:" + UNIT_PATTERN + r")", "", text, flags=re.I)
-    tokens = r"(?:安装板|矩形板|平板|plate|矩形|rectangle|在四角|四角|居中对称|居中|中心对称|对称布置|centered|centred|孔阵列|孔中心的|安装孔|通孔|throughholes?|through|holes?|孔|请|帮我|生成|创建|制作|做|一块|一个|在|开|打|设置|添加|的|并且|以及|并|和|是|为|全部|都是|均为|改成|改为|设为|设置为|更正为|纠正为|最终|以|为准|需要)"
+    tokens = r"(?:长方体|安装板|矩形板|平板|plate|矩形|rectangle|在四角|四角|居中对称|居中|中心对称|对称布置|centered|centred|孔阵列|孔中心的|安装孔|通孔|throughholes?|through|holes?|孔|请|帮我|生成|创建|制作|做|一块|一个|在|开|打|设置|添加|的|并且|以及|并|和|是|为|全部|都是|均为|改成|改为|设为|设置为|更正为|纠正为|最终|以|为准|需要)"
     if not all(re.fullmatch(tokens + "*", part, re.I) for part in text.split("|")):
         return None
     return fields, conflicts, has_holes, count, through, centered
 
 
 def _plate_requirements(prompt: str, clarification: list[dict[str, str]] | None) -> dict | None:
-    if not re.search(r"安装板|平板|矩形板|plate", prompt, re.I):
+    if not re.search(r"安装板|平板|矩形板|plate|长方体", prompt, re.I):
         return None
     original_units = _explicit_units(prompt)
     default_unit = next(iter(original_units), "mm") if len(original_units) <= 1 else "mm"
@@ -250,7 +250,8 @@ def _plate_requirements(prompt: str, clarification: list[dict[str, str]] | None)
         labels = {key: label for key, (_, label) in PLATE_LABELS.items()}
         labels.update({"hole_count": "孔的数量", "hole_type": "孔为通孔还是盲孔（盲孔需深度）",
                        "hole_placement": "孔阵列相对板的位置（可说明居中对称，或给出坐标/边距）"})
-        raise RequirementError("请补充安装板的" + "、".join(labels[key] for key in missing) + f"（尺寸请标明单位，当前为 {default_unit}）", details={"missing": missing})
+        body = "长方体" if "长方体" in prompt else "安装板"
+        raise RequirementError(f"请补充{body}的" + "、".join(labels[key] for key in missing) + f"（尺寸请标明单位，当前为 {default_unit}）", details={"missing": missing})
     if any(amount <= 0 for amount in values.values()):
         raise ParameterError("安装板尺寸、孔径及孔中心距必须大于零")
     return {"values": {key: value / UNIT_TO_MM[output_unit] for key, value in values.items()}, "units": output_unit, "holes": holes}
@@ -270,6 +271,8 @@ def _plate(prompt: str, document_id: str, clarification: list[dict[str, str]] | 
     parameters = {"width": _parameter(width, "长度 / Length"),
                   "depth": _parameter(depth, "宽度 / Width"),
                   "height": _parameter(height, "厚度 / Thickness")}
+    if "长方体" in prompt:
+        parameters["height"]["label"] = "高度 / Height"
     features: list[dict[str, Any]] = [{"id": "plate", "type": "Box", "params": {"width": "width", "depth": "depth", "height": "height"}}]
     expected: dict[str, Any] = {"bbox": ["width", "depth", "height"], "solids": 1,
                                 "volume": "width*depth*height", "holes": []}

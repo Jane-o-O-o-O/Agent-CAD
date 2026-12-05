@@ -166,6 +166,8 @@ def _explicit_requirements(prompt: str, clarification: list[dict[str, str]] | No
             boundary = min(boundary, part_scope.start())
         body_text = text[:boundary]
         dimensions = {"x": r"长(?:度)?|\blength", "y": r"宽(?:度)?|\bwidth", "z": r"厚(?:度)?|\bthickness"}
+        if re.search(r"安装板|矩形板|平板|长方体|\bplate\b", prompt, re.I):
+            dimensions["z"] += r"|高(?:度)?|\bheight"
         for axis, label in dimensions.items():
             for match in re.finditer(r"(?:" + label + r")\s*(?:改成|改为|设为|设置为|为|是|=|to)?\s*" + MEASURE, body_text, re.I):
                 record(("body_dimension", axis), index, match.group(), kind="body_dimension", axis=axis, value=_measurement(match, fallback))

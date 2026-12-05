@@ -3,6 +3,7 @@ import pytest
 
 from app.application.services.cad_v2_planner import plan
 from app.application.services.cad_v2_requirements import deterministic_requirements
+from app.domain.cad_v2.compiler import compile_ir
 from app.domain.cad_v2.errors import ParameterError, RequirementError
 
 
@@ -65,3 +66,14 @@ async def test_explicit_plain_plate_has_zero_hole_check(phrase):
 async def test_no_holes_and_positive_pattern_conflict():
     with pytest.raises(RequirementError, match="孔数量"):
         await plan(PLATE + "孔距60×30，不打孔", "plate")
+
+
+@pytest.mark.parametrize("prompt", [
+    "生成一个长 60 mm、宽 40 mm、高 20 mm 的长方体。",
+    "长方体6×4×2厘米",
+])
+async def test_workbench_box_has_verified_height(prompt):
+    design = await plan(prompt, "box")
+    assert compile_ir(design).expected_geometry["bbox"] == [60, 40, 20]
+    checks = design.metadata["requirements"]["requirements"]
+    assert {c["axis"]: c["value"] for c in checks if c["kind"] == "body_dimension"} == {"x": 60, "y": 40, "z": 20}
