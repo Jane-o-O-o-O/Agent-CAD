@@ -77,3 +77,20 @@ async def test_workbench_box_has_verified_height(prompt):
     assert compile_ir(design).expected_geometry["bbox"] == [60, 40, 20]
     checks = design.metadata["requirements"]["requirements"]
     assert {c["axis"]: c["value"] for c in checks if c["kind"] == "body_dimension"} == {"x": 60, "y": 40, "z": 20}
+
+
+@pytest.mark.parametrize("prompt", [
+    "生成一个外径 40 mm、内径 20 mm、长度 30 mm 的空心轴套。",
+    "轴套长3厘米，内径20mm，外径4cm",
+])
+async def test_sleeve_has_axial_bore_and_independent_envelope(prompt):
+    design = await plan(prompt, "sleeve")
+    compiled = compile_ir(design)
+    assert compiled.expected_geometry["bbox"] == [40, 40, 30]
+    assert compiled.features[1].params["diameter"] == 20
+    assert all(parameter.editable for parameter in design.parameters.values())
+
+
+async def test_sleeve_rejects_zero_wall_thickness():
+    with pytest.raises(ParameterError, match="小于外径"):
+        await plan("轴套外径40内径40长30", "sleeve")

@@ -15,6 +15,7 @@ from app.domain.cad_v2.errors import DependencyError, InfrastructureError, Param
 from app.domain.cad_v2.models import CADDocumentIR
 from app.domain.cad_v2.requirements import require_coverage
 from app.application.services.cad_v2_requirements import deterministic_requirements, extract_requirements
+from app.application.services.cad_v2_sleeve import plan_sleeve
 from app.infrastructure.cad_v2.model_gateway import ModelConfig, StructuredModelGateway
 
 NUMBER = f"({DECIMAL})"
@@ -301,15 +302,18 @@ def _plate(prompt: str, document_id: str, clarification: list[dict[str, str]] | 
 
 async def plan(prompt: str, document_id: str, *, clarification: list[dict[str, str]] | None = None) -> CADDocumentIR:
     request = _conversation(prompt, clarification)
-    deterministic = _plate(prompt, document_id, clarification)
-    if deterministic is not None:
+    sleeve = plan_sleeve(prompt, document_id) if not clarification else None
+    if sleeve:
+        deterministic, requirements = sleeve
+    elif (deterministic := _plate(prompt, document_id, clarification)) is not None:
         requirements = deterministic_requirements(prompt, clarification=clarification)
+    if deterministic is not None:
         require_coverage(requirements, compile_ir(deterministic), allow_geometry_pending=True)
         deterministic.metadata["requirements"] = requirements.model_dump(mode="json")
         return deterministic
     config = ModelConfig.from_env("planner")
     if not config.api_key:
-        raise InfrastructureError("此需求需要结构化模型规划；请配置 CAD_V2_API_KEY 或提交 CAD IR。当前离线解析支持安装板及四孔阵列。")
+        raise InfrastructureError("此需求需要结构化模型规划；请配置 CAD_V2_API_KEY 或提交 CAD IR。离线支持安装板及四孔阵列、长方体和轴套。")
     requirements = await extract_requirements(prompt, clarification=clarification)
     request = json.dumps({"conversation": request, "requirements": requirements.model_dump(mode="json")}, ensure_ascii=False)
     instruction = (
