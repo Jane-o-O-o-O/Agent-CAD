@@ -269,8 +269,11 @@ def _plate(prompt: str, document_id: str, clarification: list[dict[str, str]] | 
                                 "volume": "width*depth*height", "holes": []}
     if requirement["holes"]:
         diameter, pitch_x, pitch_y = (values[key] for key in ("hole_diameter", "pitch_x", "pitch_y"))
-        if diameter <= 0 or pitch_x <= 0 or pitch_y <= 0 or pitch_x + diameter >= width or pitch_y + diameter >= depth:
-            raise ParameterError("孔中心距和直径必须使四个独立通孔完全位于板内")
+        for axis, pitch, span in (("水平", pitch_x, width), ("垂直", pitch_y, depth)):
+            if pitch <= diameter:
+                raise ParameterError(f"{axis}孔中心距必须大于孔径 {diameter:g} {units}，避免孔相交或相切")
+            if pitch + diameter >= span:
+                raise ParameterError(f"{axis}孔中心距与孔径之和必须小于板的{axis}尺寸 {span:g} {units}")
         parameters.update({"hole_diameter": _parameter(diameter, "孔径 / Hole diameter"),
                            "pitch_x": _parameter(pitch_x, "水平孔距 / X pitch"),
                            "pitch_y": _parameter(pitch_y, "垂直孔距 / Y pitch")})

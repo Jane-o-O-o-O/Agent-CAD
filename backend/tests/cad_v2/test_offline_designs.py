@@ -3,7 +3,7 @@ import pytest
 
 from app.application.services.cad_v2_planner import plan
 from app.application.services.cad_v2_requirements import deterministic_requirements
-from app.domain.cad_v2.errors import RequirementError
+from app.domain.cad_v2.errors import ParameterError, RequirementError
 
 
 @pytest.mark.parametrize("symbol", ["φ", "Φ", "Ø", "ø", "⌀"])
@@ -44,3 +44,11 @@ async def test_separator_between_thickness_and_quantity(separator):
     design = await plan(prompt, "plate")
     assert design.parameters["height"].value == 8
     assert len(design.features[-1].params.positions) == 4
+
+
+@pytest.mark.parametrize(("pitch", "axis"), [
+    ("5×30", "水平"), ("60×6", "垂直"), ("74×30", "水平"), ("60×45", "垂直"),
+])
+async def test_reject_intersecting_or_tangent_holes_before_build(pitch, axis):
+    with pytest.raises(ParameterError, match=axis):
+        await plan(PLATE + "孔距" + pitch, "plate")
