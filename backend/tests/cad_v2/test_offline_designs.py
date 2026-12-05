@@ -3,6 +3,7 @@ import pytest
 
 from app.application.services.cad_v2_planner import plan
 from app.application.services.cad_v2_requirements import deterministic_requirements
+from app.domain.cad_v2.errors import RequirementError
 
 
 @pytest.mark.parametrize("symbol", ["φ", "Φ", "Ø", "ø", "⌀"])
@@ -20,3 +21,18 @@ def test_diameter_alone_does_not_imply_quantity(text):
     requirements = deterministic_requirements(text).requirements
     assert not any(item.kind == "hole_count" for item in requirements)
     assert any(item.kind == "hole_diameter" for item in requirements)
+
+
+PLATE = "80×50×8mm安装板，四角4个φ6通孔，"
+
+
+@pytest.mark.parametrize("pair", ["孔距60×30", "孔中心距 6 cm x 30 mm", "孔距为6*3厘米"])
+async def test_pitch_pair_has_two_independent_checks(pair):
+    design = await plan(PLATE + pair, "plate")
+    checks = design.metadata["requirements"]["requirements"]
+    assert {c["axis"]: c["value"] for c in checks if c["kind"] == "hole_pitch"} == {"x": 60, "y": 30}
+
+
+async def test_pitch_pair_cannot_override_explicit_pitch():
+    with pytest.raises(RequirementError, match="水平孔中心距"):
+        await plan(PLATE + "孔距60×30，水平孔距50", "plate")

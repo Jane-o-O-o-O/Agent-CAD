@@ -7,7 +7,9 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.application.services.cad_v2_dimensions import DIAMETER, NUMBER as DECIMAL, UNIT as UNIT_PATTERN, UNITS as UNIT_NAMES
+from app.application.services.cad_v2_dimensions import (
+    DIAMETER, NUMBER as DECIMAL, PITCH_PAIR, UNIT as UNIT_PATTERN, UNITS as UNIT_NAMES,
+)
 from app.domain.cad_v2.compiler import UNIT_TO_MM, compile_ir
 from app.domain.cad_v2.errors import DependencyError, InfrastructureError, ParameterError, RequirementCoverageError, RequirementError, SchemaValidationError
 from app.domain.cad_v2.models import CADDocumentIR
@@ -120,6 +122,13 @@ def _plate_fields(prompt: str, default_unit: str, question: str = "") -> tuple[d
         for key, value, unit in zip(("length", "width", "thickness"), values[::2], values[1::2]):
             record(key, value, unit or shared)
         return ""
+    def pitches(match):
+        x, unit_x, y, unit_y = match.groups()
+        record("pitch_x", x, unit_x or unit_y)
+        record("pitch_y", y, unit_y)
+        return ""
+
+    text = PITCH_PAIR.sub(pitches, text)
     text = triple.sub(dimensions, text)
     for key, (label, _) in PLATE_LABELS.items():
         pattern = re.compile(r"(?:" + label + r")(?:改成|改为|设为|设置为|为|是|=)?" + scalar, re.I)

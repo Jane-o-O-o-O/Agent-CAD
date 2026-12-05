@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.application.services.cad_v2_dimensions import DIAMETER, NUMBER, UNIT, UNITS
+from app.application.services.cad_v2_dimensions import DIAMETER, NUMBER, PITCH_PAIR, UNIT, UNITS
 from app.domain.cad_v2.compiler import UNIT_TO_MM
 from app.domain.cad_v2.errors import RequirementError, SchemaValidationError
 from app.domain.cad_v2.requirements import GeometryRequirement, RequirementExtraction, RequirementSet
@@ -179,6 +179,11 @@ def _explicit_requirements(prompt: str, clarification: list[dict[str, str]] | No
 
         hole_context = bool(re.search(r"孔|\bholes?\b", " ".join(sources[:index+1]), re.I))
         if hole_context:
+            for match in PITCH_PAIR.finditer(text):
+                x, unit_x, y, unit_y = match.groups()
+                for axis, number, unit in (("x", x, unit_x or unit_y), ("y", y, unit_y)):
+                    amount = float(number) * UNIT_TO_MM[UNITS.get((unit or "").lower(), fallback)]
+                    record(("hole_pitch", axis), index, match.group(), kind="hole_pitch", axis=axis, value=amount)
             for match, count in _global_hole_counts(text):
                 record(("hole_count",), index, match.group(), kind="hole_count", count=count)
             for match in re.finditer(r"(?:孔(?:的)?数量|孔数|hole\s*count|number\s+of\s+holes)\s*(?:改为|为|是|=|to)?\s*(?P<count>[0-9]+|[零〇一二两三四五六七八九十])", text, re.I):
