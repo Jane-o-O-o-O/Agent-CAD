@@ -124,3 +124,11 @@ async def test_dimension_edits_recenter_holes_without_changing_pitch():
     assert result.expected_geometry["bbox"] == [100, 50, 10]
     assert result.features[1].params["positions"] == [[20, 10, 0], [20, 40, 0], [80, 10, 0], [80, 40, 0]]
     assert compile_ir(original).expected_geometry["bbox"] == [80, 50, 8]
+
+
+async def test_pitch_edits_update_only_the_specified_axis():
+    plate = await plan(PLATE + "孔距60×30", "plate")
+    first = await edited(plate, "把水平孔距改成5cm")
+    assert compile_ir(first).features[1].params["positions"] == [[15, 10, 0], [15, 40, 0], [65, 10, 0], [65, 40, 0]]
+    second = await edited(first, "纵向孔距设为20毫米")
+    assert compile_ir(second).features[1].params["positions"] == [[15, 15, 0], [15, 35, 0], [65, 15, 0], [65, 35, 0]]
