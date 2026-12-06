@@ -294,6 +294,7 @@ def compile_ir(ir: CADDocumentIR | dict[str, Any]) -> CompiledIR:
         expected["holes"] = [normalize_hole(hole) for hole in expected["holes"]]
         return expected
 
+    _check_axial_bores(document, compiled)
     expected = normalize_expected(document.expected_geometry.model_dump())
     assembly = document.assembly.model_dump(mode="json") if document.assembly is not None else None
     if assembly is not None:
@@ -371,13 +372,13 @@ def compile_to_python(ir: CADDocumentIR | dict[str, Any], *, healing_policy: dic
 generate_python = compile_to_python
 
 
-def _check_edited_bores(document: CADDocumentIR, compiled: CompiledIR) -> None:
+def _check_axial_bores(document: CADDocumentIR, features: list[CompiledFeature]) -> None:
     """Check the simple generated body and its axial holes before launching a worker."""
     mode = document.metadata.get("planning_mode")
-    if mode not in ("deterministic-explicit-plate", "deterministic-sleeve") or len(compiled.features) != 2:
+    if mode not in ("deterministic-explicit-plate", "deterministic-sleeve") or len(features) != 2:
         return
-    body, holes = compiled.features
-    if holes.type != "Hole" or holes.inputs != [body.id] or compiled.output_feature != holes.id:
+    body, holes = features
+    if holes.type != "Hole" or holes.inputs != [body.id] or document.output_feature not in (None, holes.id):
         return
     if list(holes.params["direction"]) != [0, 0, 1] or not holes.params["through"]:
         return
@@ -510,5 +511,5 @@ def apply_edits(
     # Dependent/expected references deliberately remain: dangling references reject
     # a deletion rather than silently weakening the design.
     result = validate_ir(payload)
-    _check_edited_bores(result, compile_ir(result))
+    compile_ir(result)
     return result

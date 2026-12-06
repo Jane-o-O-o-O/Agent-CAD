@@ -146,3 +146,14 @@ async def test_text_edits_cannot_publish_overlapping_holes():
     plate = await plan(PLATE + "孔距60×30", "plate")
     with pytest.raises(ParameterError, match="重叠"):
         await plan_edit("垂直孔距改为5mm", plate)
+
+
+async def test_sleeve_edits_bind_to_the_correct_features():
+    sleeve = await plan("外径40内径20长30轴套", "sleeve")
+    changed = await edited(sleeve, "将内径改为2.5cm")
+    changed = await edited(changed, "外径设为50")
+    changed = await edited(changed, "长度改成45mm")
+    assert compile_ir(changed).expected_geometry["bbox"] == [50, 50, 45]
+    assert compile_ir(changed).features[-1].params["diameter"] == 25
+    with pytest.raises(ParameterError, match="小于外径"):
+        await edited(changed, "内径改为50")
