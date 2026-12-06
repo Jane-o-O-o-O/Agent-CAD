@@ -132,3 +132,17 @@ async def test_pitch_edits_update_only_the_specified_axis():
     assert compile_ir(first).features[1].params["positions"] == [[15, 10, 0], [15, 40, 0], [65, 10, 0], [65, 40, 0]]
     second = await edited(first, "纵向孔距设为20毫米")
     assert compile_ir(second).features[1].params["positions"] == [[15, 15, 0], [15, 35, 0], [65, 15, 0], [65, 35, 0]]
+
+
+@pytest.mark.parametrize(("name", "value"), [("pitch_x", 5), ("depth", 36), ("hole_diameter", 25)])
+async def test_bad_parameter_patches_are_rejected_atomically(name, value):
+    plate = await plan(PLATE + "孔距60×30", "plate")
+    with pytest.raises(ParameterError, match="通孔"):
+        apply_edits(plate, parameters={name: value})
+    assert plate.parameters[name].value != value
+
+
+async def test_text_edits_cannot_publish_overlapping_holes():
+    plate = await plan(PLATE + "孔距60×30", "plate")
+    with pytest.raises(ParameterError, match="重叠"):
+        await plan_edit("垂直孔距改为5mm", plate)

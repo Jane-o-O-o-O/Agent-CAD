@@ -371,6 +371,33 @@ def compile_to_python(ir: CADDocumentIR | dict[str, Any], *, healing_policy: dic
 generate_python = compile_to_python
 
 
+def _check_edited_bores(document: CADDocumentIR, compiled: CompiledIR) -> None:
+    """Check the simple generated body and its axial holes before launching a worker."""
+    mode = document.metadata.get("planning_mode")
+    if mode not in ("deterministic-explicit-plate", "deterministic-sleeve") or len(compiled.features) != 2:
+        return
+    body, holes = compiled.features
+    if holes.type != "Hole" or holes.inputs != [body.id] or compiled.output_feature != holes.id:
+        return
+    if list(holes.params["direction"]) != [0, 0, 1] or not holes.params["through"]:
+        return
+    diameter = holes.params["diameter"]
+    centers = holes.params["positions"]
+    if body.type == "Cylinder" and mode == "deterministic-sleeve":
+        if diameter >= 2 * body.params["radius"]:
+            raise ParameterError("轴套内径必须小于外径")
+    if body.type != "Box" or mode != "deterministic-explicit-plate" or len(centers) != 4:
+        return
+    x0, y0, _ = body.params["origin"]
+    for index, (x, y, _) in enumerate(centers):
+        dx, dy = x - x0, y - y0
+        margin = min(dx, dy, body.params["width"] - dx, body.params["depth"] - dy)
+        if margin <= diameter / 2:
+            raise ParameterError("通孔接触或超出板边，请减小孔距或孔径")
+        if any(math.hypot(x - px, y - py) <= diameter for px, py, _ in centers[:index]):
+            raise ParameterError("通孔相切或重叠，请增大孔距或减小孔径")
+
+
 def apply_edits(
     ir: CADDocumentIR | dict[str, Any], *, parameters: dict[str, Any] | None = None,
     feature_patches: dict[str, dict[str, Any]] | None = None,
@@ -483,5 +510,5 @@ def apply_edits(
     # Dependent/expected references deliberately remain: dangling references reject
     # a deletion rather than silently weakening the design.
     result = validate_ir(payload)
-    compile_ir(result)
+    _check_edited_bores(result, compile_ir(result))
     return result
