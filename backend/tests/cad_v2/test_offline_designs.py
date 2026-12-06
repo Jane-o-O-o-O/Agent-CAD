@@ -1,9 +1,9 @@
 """Offline requests must keep independent, source-grounded design checks."""
 import pytest
 
-from app.application.services.cad_v2_planner import plan
+from app.application.services.cad_v2_planner import plan, plan_edit
 from app.application.services.cad_v2_requirements import deterministic_requirements
-from app.domain.cad_v2.compiler import compile_ir
+from app.domain.cad_v2.compiler import apply_edits, compile_ir
 from app.domain.cad_v2.errors import ParameterError, RequirementError
 
 
@@ -109,3 +109,18 @@ async def test_sleeve_preserves_original_units_and_binds_bare_last_answer():
     assert checks["bore"]["source_index"] == 1
     assert checks["length"]["source_quote"] == "30mm"
     assert checks["length"]["source_index"] == 2
+
+
+async def edited(document, prompt):
+    edit = await plan_edit(prompt, document)
+    return apply_edits(document, **edit.apply_kwargs())
+
+
+async def test_dimension_edits_recenter_holes_without_changing_pitch():
+    original = await plan(PLATE + "孔距60×30", "plate")
+    longer = await edited(original, "把板长改为10厘米，其他保持不变。")
+    taller = await edited(longer, "把厚度改成10mm")
+    result = compile_ir(taller)
+    assert result.expected_geometry["bbox"] == [100, 50, 10]
+    assert result.features[1].params["positions"] == [[20, 10, 0], [20, 40, 0], [80, 10, 0], [80, 40, 0]]
+    assert compile_ir(original).expected_geometry["bbox"] == [80, 50, 8]

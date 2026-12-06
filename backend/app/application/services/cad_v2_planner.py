@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.application.services.cad_v2_dimension_edits import dimension_edit
 from app.application.services.cad_v2_dimensions import (
     DIAMETER, NUMBER as DECIMAL, PITCH_PAIR, UNIT as UNIT_PATTERN, UNITS as UNIT_NAMES,
 )
@@ -633,7 +634,13 @@ async def plan_edit(prompt: str, ir: CADDocumentIR | dict, *, clarification: lis
     document = ir if isinstance(ir, CADDocumentIR) else CADDocumentIR.model_validate(ir)
     compile_ir(document)
     effective_prompt = prompt
-    deterministic = _offline_edit(prompt, document) if not clarification else None
+    deterministic = None
+    if not clarification:
+        clauses = _edit_clauses(prompt)
+        if len(clauses) == 1:
+            deterministic = dimension_edit(clauses[0], document)
+        if deterministic is None:
+            deterministic = _offline_edit(prompt, document)
     if deterministic is None:
         effective_prompt = _clarified_diameter_edit(prompt, clarification, document.units)
         deterministic = _offline_edit(effective_prompt, document) if effective_prompt is not None else None
