@@ -636,9 +636,7 @@ async def plan_edit(prompt: str, ir: CADDocumentIR | dict, *, clarification: lis
     effective_prompt = prompt
     deterministic = None
     if not clarification:
-        clauses = _edit_clauses(prompt)
-        if len(clauses) == 1:
-            deterministic = dimension_edit(clauses[0], document)
+        deterministic = dimension_edit(_edit_clauses(prompt), document)
         if deterministic is None:
             deterministic = _offline_edit(prompt, document)
     if deterministic is None:

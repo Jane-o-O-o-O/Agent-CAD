@@ -167,3 +167,12 @@ async def test_relative_edits_use_the_latest_revision_and_convert_units():
     assert compile_ir(changed).expected_geometry["bbox"] == pytest.approx([80, 40, 9])
     with pytest.raises(ParameterError, match="大于零"):
         await edited(changed, "减薄10mm")
+
+
+async def test_multiple_dimensions_validate_only_the_final_geometry():
+    plate = await plan(PLATE + "孔距60×30", "plate")
+    changed = await edited(plate, "垂直孔距改为50，板宽改为70，并加厚2mm")
+    assert compile_ir(changed).expected_geometry["bbox"] == [80, 70, 10]
+    assert changed.parameters["pitch_y"].value == 50
+    with pytest.raises(RequirementError, match="多次修改"):
+        await edited(plate, "加厚2mm，厚度改成20mm")

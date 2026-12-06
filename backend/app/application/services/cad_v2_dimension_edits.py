@@ -7,7 +7,7 @@ from app.application.services.cad_v2_dimensions import NUMBER, UNIT, UNITS
 from app.application.services.cad_v2_sleeve import FIELDS as SLEEVE_FIELDS
 from app.domain.cad_v2.compiler import UNIT_TO_MM
 from app.domain.cad_v2.editing import EditPlan
-from app.domain.cad_v2.errors import ParameterError
+from app.domain.cad_v2.errors import ParameterError, RequirementError
 from app.domain.cad_v2.models import CADDocumentIR
 
 
@@ -35,10 +35,7 @@ def _fields(document: CADDocumentIR) -> dict[str, str]:
     return {}
 
 
-def dimension_edit(source: str, document: CADDocumentIR) -> EditPlan | None:
-    fields = _fields(document)
-    if not fields:
-        return None
+def _change(source: str, document: CADDocumentIR, fields: dict[str, str]):
     base = document.features[0]
     match = re.fullmatch(
         rf"(?:请)?(?:把|将)?(?:(?P<field>{'|'.join(fields)})(?P<op>改成|改为|设为|设置为|增加|减少)"
@@ -69,8 +66,26 @@ def dimension_edit(source: str, document: CADDocumentIR) -> EditPlan | None:
     targets = [document.features[1].id] if name.startswith("pitch_") or name == "inner_diameter" else [base.id]
     if name in {"width", "depth"}:
         targets.extend(feature.id for feature in document.features[1:] if feature.id == "mounting_holes")
+    return name, amount, targets
+
+
+def dimension_edit(clauses: list[str], document: CADDocumentIR) -> EditPlan | None:
+    fields = _fields(document)
+    if not fields or not clauses:
+        return None
+    parameters = {}
+    intents = []
+    for clause in clauses:
+        for part in re.split(r"[，,、]", clause):
+            source = re.sub(r"^(?:并且|然后|并|再)", "", part.strip()).strip()
+            change = _change(source, document, fields)
+            if change is None:
+                return None
+            name, amount, targets = change
+            if name in parameters:
+                raise RequirementError("同一个尺寸被多次修改，请明确最终值")
+            parameters[name] = amount
+            intents.append({"source": source, "action": "modify", "targets": targets, "parameters": [name]})
     return EditPlan.model_validate({
-        "parameters": {name: amount},
-        "intents": [{"source": source, "action": "modify", "targets": targets, "parameters": [name]}],
-        "planning_mode": "deterministic-incremental-edit",
+        "parameters": parameters, "intents": intents, "planning_mode": "deterministic-incremental-edit",
     })
