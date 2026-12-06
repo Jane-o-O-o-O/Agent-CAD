@@ -302,7 +302,7 @@ def _plate(prompt: str, document_id: str, clarification: list[dict[str, str]] | 
 
 async def plan(prompt: str, document_id: str, *, clarification: list[dict[str, str]] | None = None) -> CADDocumentIR:
     request = _conversation(prompt, clarification)
-    sleeve = plan_sleeve(prompt, document_id) if not clarification else None
+    sleeve = plan_sleeve(prompt, document_id, clarification)
     if sleeve:
         deterministic, requirements = sleeve
     elif (deterministic := _plate(prompt, document_id, clarification)) is not None:

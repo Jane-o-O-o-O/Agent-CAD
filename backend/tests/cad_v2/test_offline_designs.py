@@ -94,3 +94,18 @@ async def test_sleeve_has_axial_bore_and_independent_envelope(prompt):
 async def test_sleeve_rejects_zero_wall_thickness():
     with pytest.raises(ParameterError, match="小于外径"):
         await plan("轴套外径40内径40长30", "sleeve")
+
+
+async def test_sleeve_preserves_original_units_and_binds_bare_last_answer():
+    prompt = "轴套外径4cm"
+    turns = []
+    for answer in ["内径2", "30mm"]:
+        with pytest.raises(RequirementError) as pending:
+            await plan(prompt, "sleeve", clarification=turns)
+        turns.append({"question": str(pending.value), "answer": answer})
+    design = await plan(prompt, "sleeve", clarification=turns)
+    assert compile_ir(design).expected_geometry["bbox"] == [40, 40, 30]
+    checks = {c["id"]: c for c in design.metadata["requirements"]["requirements"]}
+    assert checks["bore"]["source_index"] == 1
+    assert checks["length"]["source_quote"] == "30mm"
+    assert checks["length"]["source_index"] == 2
