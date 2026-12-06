@@ -7,6 +7,7 @@ from app.application.services.cad_v2_dimensions import NUMBER, UNIT, UNITS
 from app.application.services.cad_v2_sleeve import FIELDS as SLEEVE_FIELDS
 from app.domain.cad_v2.compiler import UNIT_TO_MM
 from app.domain.cad_v2.editing import EditPlan
+from app.domain.cad_v2.errors import ParameterError
 from app.domain.cad_v2.models import CADDocumentIR
 
 
@@ -40,20 +41,31 @@ def dimension_edit(source: str, document: CADDocumentIR) -> EditPlan | None:
         return None
     base = document.features[0]
     match = re.fullmatch(
-        rf"(?:请)?(?:把|将)?({'|'.join(fields)})(?:改成|改为|设为|设置为)\s*({NUMBER})\s*({UNIT})?",
+        rf"(?:请)?(?:把|将)?(?:(?P<field>{'|'.join(fields)})(?P<op>改成|改为|设为|设置为|增加|减少)"
+        rf"|(?P<thickness>加厚|减薄))\s*(?P<amount>{NUMBER})\s*(?P<unit>{UNIT})?",
         source, re.I,
     )
     if not match:
         return None
-    name = fields[match[1]]
+    name = fields.get(match["field"] or "厚度")
+    if name is None or name not in document.parameters:
+        return None
     if name.startswith("pitch_") and (
         name not in document.parameters or len(document.features) != 2
         or document.features[1].id != "mounting_holes" or document.features[1].type != "Hole"
         or len(document.features[1].params.positions) != 4
     ):
         return None
-    unit = UNITS.get((match[3] or "").lower(), document.units)
-    amount = float(match[2]) * UNIT_TO_MM[unit] / UNIT_TO_MM[document.units]
+    unit = UNITS.get((match["unit"] or "").lower(), document.units)
+    amount = float(match["amount"]) * UNIT_TO_MM[unit] / UNIT_TO_MM[document.units]
+    operation = match["op"] or match["thickness"]
+    if operation in ("增加", "减少", "加厚", "减薄"):
+        current = document.parameters[name].value
+        if current is None:
+            return None
+        amount = current + amount if operation in ("增加", "加厚") else current - amount
+    if amount <= 0:
+        raise ParameterError("修改后的尺寸必须大于零")
     targets = [document.features[1].id] if name.startswith("pitch_") or name == "inner_diameter" else [base.id]
     if name in {"width", "depth"}:
         targets.extend(feature.id for feature in document.features[1:] if feature.id == "mounting_holes")

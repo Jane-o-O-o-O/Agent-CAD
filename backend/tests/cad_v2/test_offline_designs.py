@@ -157,3 +157,13 @@ async def test_sleeve_edits_bind_to_the_correct_features():
     assert compile_ir(changed).features[-1].params["diameter"] == 25
     with pytest.raises(ParameterError, match="小于外径"):
         await edited(changed, "内径改为50")
+
+
+async def test_relative_edits_use_the_latest_revision_and_convert_units():
+    part = await plan("8×5×0.8cm安装板", "plate")
+    changed = await edited(part, "加厚 2 mm")
+    changed = await edited(changed, "减薄0.1厘米")
+    changed = await edited(changed, "板宽减少1cm")
+    assert compile_ir(changed).expected_geometry["bbox"] == pytest.approx([80, 40, 9])
+    with pytest.raises(ParameterError, match="大于零"):
+        await edited(changed, "减薄10mm")
