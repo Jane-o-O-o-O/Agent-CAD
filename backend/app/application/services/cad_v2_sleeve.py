@@ -40,15 +40,21 @@ def plan_sleeve(
     unit = next(iter(units)) if len(units) == 1 else "mm"
     values = {}
     quotes = {}
+    conflicts = set()
     for index, match, quote in measures:
         label = "长度" if match[1] == "长" else match[1]
         source_unit = UNITS.get((match[3] or "").lower(), default_unit)
         amount = float(match[2]) * UNIT_TO_MM[source_unit]
-        if label in values and abs(values[label] - amount) > 1e-8:
-            if index == quotes[label][0] or label not in turns[index - 1]["question"]:
-                raise RequirementError(f"轴套{label}有冲突，请明确最终尺寸")
+        if index and label in turns[index - 1]["question"] and quotes.get(label, (None,))[0] != index:
+            conflicts.discard(label)
+        elif label in values and abs(values[label] - amount) > 1e-8:
+            conflicts.add(label)
         values[label] = amount
         quotes[label] = (index, quote)
+    if conflicts:
+        labels = [label for label in FIELDS if label in conflicts]
+        raise RequirementError("轴套" + "、".join(labels) + "有冲突，请明确最终尺寸",
+                               details={"missing": [FIELDS[k] for k in labels]})
     missing = [label for label in FIELDS if label not in values]
     if missing:
         raise RequirementError("请补充轴套的" + "、".join(missing), details={"missing": [FIELDS[k] for k in missing]})

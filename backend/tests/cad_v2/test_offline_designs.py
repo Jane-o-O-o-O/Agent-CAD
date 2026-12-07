@@ -176,3 +176,14 @@ async def test_multiple_dimensions_validate_only_the_final_geometry():
     assert changed.parameters["pitch_y"].value == 50
     with pytest.raises(RequirementError, match="多次修改"):
         await edited(plate, "加厚2mm，厚度改成20mm")
+
+
+async def test_sleeve_conflict_can_be_resolved_without_repeating_it():
+    prompt = "轴套外径40、外径45、内径20、长度30"
+    with pytest.raises(RequirementError, match="外径有冲突") as initial:
+        await plan(prompt, "sleeve")
+    question = str(initial.value)
+    with pytest.raises(RequirementError, match="外径有冲突"):
+        await plan(prompt, "sleeve", clarification=[{"question": question, "answer": "外径45外径50"}])
+    design = await plan(prompt, "sleeve", clarification=[{"question": question, "answer": "4.5cm"}])
+    assert compile_ir(design).expected_geometry["bbox"] == [45, 45, 30]
