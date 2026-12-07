@@ -110,9 +110,26 @@ uvicorn main:app --host 0.0.0.0 --port 8090 --reload
 
 ## Testing
 
-### Backend Tests (pytest — integration-style)
+### Standalone CAD V2
 
-Tests live in `backend/tests/` and hit a **running** backend at `http://localhost:8000`.
+Use the Python 3.12 CAD environment described in `.cursor/skills/starter.md`.
+Run from `backend/` with the locked CAD dependencies plus the test dependencies
+listed in `.github/workflows/cad-v2.yml` (including jsonschema).
+
+```bash
+python -m pytest -q tests/cad_v2/test_offline_designs.py tests/cad_v2/test_offline_kernel.py
+python -m pytest -q tests/cad_v2 tests/test_agentscope_runtime.py tests/test_skills.py
+python -m benchmarks.cad_v2.run --output /tmp/cad-v2-benchmark
+```
+
+The first command covers prompt parsing, clarification, edits and real STEP
+round trips. The full suite also exercises the Linux worker, APIs and isolation.
+The fixed benchmark starts with 30 IR documents. Report its results separately
+from natural-language tests. See the README for Linux and Docker prerequisites.
+
+### Full application HTTP tests
+
+The auth and file API tests use a **running** backend at `http://localhost:8000`.
 
 ```bash
 # Ensure backend + MongoDB + Redis are running
@@ -139,10 +156,11 @@ cd sandbox
 uv run pytest
 ```
 
-### Frontend (No Automated Test Runner)
+### Frontend (Node test runner)
 
 ```bash
 cd frontend
+npm test              # workspace state, clarification, history and proxy
 npm run type-check    # vue-tsc type checking
 npm run build         # production build (catches TS + template errors)
 ```
@@ -170,6 +188,14 @@ curl -X POST http://localhost:8090/v1/chat/completions \
 ---
 
 ## Code Conventions
+
+### CAD changes
+
+- Keep one logical change per commit. Use Conventional Commits such as `fix(cad): preserve hole counts`.
+- Consume the complete prompt before selecting an offline plan. Preserve extra requirements for the structured planner.
+- Keep source quotes and clarification indices in requirement checks. Compare compiled dimensions in millimeters.
+- Exercise changed behavior through `plan`, `plan_edit` and `apply_edits` as applicable. Include a failing input and a valid example for geometry boundaries.
+- Verify geometry changes with the real kernel. Keep previous revisions readable and bind exports to their revision.
 
 ### Backend (Python)
 
@@ -201,12 +227,10 @@ curl -X POST http://localhost:8090/v1/chat/completions \
 
 ## CI/CD
 
-Single GitHub Actions workflow: `.github/workflows/docker-build-and-push.yml`
-
-- **Triggers**: push/PR to `main` and `develop`; tags `v*`
-- **Builds**: matrix of `frontend`, `backend`, `sandbox` Docker images for `linux/amd64` and `linux/arm64`
-- **Pushes** to Docker Hub on non-PR events (requires `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets)
-- **No** automated test or lint steps in CI
+The `.github/workflows/cad-v2.yml` workflow runs on pull requests, manual dispatch,
+and pushes to `main`, `develop` and `refactor/agent-cad-v2`. Its jobs cover backend
+tests and the fixed IR benchmark, frontend and browser acceptance, isolated CAD
+Docker execution, and full-stack startup.
 
 ---
 
@@ -225,7 +249,8 @@ When running in a Cloud Agent environment:
 
 | Change Type | Testing Approach |
 |---|---|
-| Backend Python logic | `cd backend && uv run pytest` (needs running backend + MongoDB + Redis) |
+| CAD V2 logic | Use the standalone commands above |
+| Full application backend | `cd backend && uv run pytest` (start required services first) |
 | Backend API routes | `cd backend && uv run pytest` against running server |
 | Frontend Vue/TS | `cd frontend && npm run type-check && npm run build` |
 | Frontend UI changes | Type-check + build + manual GUI testing via `computerUse` subagent |
