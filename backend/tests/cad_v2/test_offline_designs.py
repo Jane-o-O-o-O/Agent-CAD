@@ -4,7 +4,8 @@ import pytest
 from app.application.services.cad_v2_planner import plan, plan_edit
 from app.application.services.cad_v2_requirements import deterministic_requirements
 from app.domain.cad_v2.compiler import apply_edits, compile_ir
-from app.domain.cad_v2.errors import ParameterError, RequirementError
+from app.domain.cad_v2.errors import InfrastructureError, ParameterError, RequirementError
+from app.infrastructure.cad_v2.model_gateway import ModelConfig
 
 
 @pytest.mark.parametrize("symbol", ["φ", "Φ", "Ø", "ø", "⌀"])
@@ -210,3 +211,30 @@ async def test_offset_edit_recomputes_both_derived_pitches():
     assert positions == [[12, 12, 0], [12, 38, 0], [68, 12, 0], [68, 38, 0]]
     with pytest.raises(ParameterError, match="孔中心边距"):
         await edited(updated, "水平孔距改成55")
+
+
+@pytest.mark.parametrize("prompt", [
+    "长80宽50厚8安装板，四角4个φ6通孔，孔距60×30",
+    "安装板80×50×8mm，四角四个Ø6通孔，孔中心距6×3cm",
+    "8×5×0.8厘米安装板，四角4个Φ0.6通孔，距相邻两边各1厘米",
+    "80x50x8mm安装板，居中4个直径6mm通孔，水平孔距60，垂直孔距30",
+    "长8cm宽50mm厚0.8cm的安装板，四角4个⌀6mm通孔，孔距60*30mm",
+])
+async def test_equivalent_plate_phrases_produce_the_same_geometry(prompt):
+    design = compile_ir(await plan(prompt, "plate"))
+    assert design.expected_geometry["bbox"] == [80, 50, 8]
+    holes = design.features[-1].params
+    assert holes["diameter"] == 6 and holes["through"]
+    assert holes["positions"] == [[10, 10, 0], [10, 40, 0], [70, 10, 0], [70, 40, 0]]
+
+
+@pytest.mark.parametrize("prompt", [
+    "外径40内径20长30的轴套，带键槽",
+    "60×40×20长方体，所有边倒圆角",
+    PLATE + "孔距60×30，另加两条加强筋",
+])
+async def test_extra_features_are_never_silently_stripped(prompt, monkeypatch):
+    offline = ModelConfig(api_key="", base_url="", model="")
+    monkeypatch.setattr(ModelConfig, "from_env", lambda *args: offline)
+    with pytest.raises(InfrastructureError, match="CAD_V2_API_KEY"):
+        await plan(prompt, "complex")
