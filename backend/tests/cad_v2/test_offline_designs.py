@@ -201,3 +201,12 @@ async def test_equal_offsets_remain_parametric_after_resize():
 async def test_offset_and_conflicting_pitch_require_clarification():
     with pytest.raises(RequirementError, match="边距冲突"):
         await plan(PLATE + "距相邻两边各10mm，孔距60×20", "plate")
+
+
+async def test_offset_edit_recomputes_both_derived_pitches():
+    plate = await plan(PLATE + "孔中心到相邻两边各10mm", "plate")
+    updated = await edited(plate, "把孔中心边距改为12mm")
+    positions = compile_ir(updated).features[1].params["positions"]
+    assert positions == [[12, 12, 0], [12, 38, 0], [68, 12, 0], [68, 38, 0]]
+    with pytest.raises(ParameterError, match="孔中心边距"):
+        await edited(updated, "水平孔距改成55")

@@ -16,6 +16,7 @@ BOX_FIELDS = {
     "高度": "height", "厚度": "height", "板厚": "height",
     "水平孔距": "pitch_x", "横向孔距": "pitch_x", "水平孔中心距": "pitch_x",
     "垂直孔距": "pitch_y", "纵向孔距": "pitch_y", "垂直孔中心距": "pitch_y",
+    "孔中心边距": "edge_offset",
 }
 
 
@@ -47,12 +48,15 @@ def _change(source: str, document: CADDocumentIR, fields: dict[str, str]):
     name = fields.get(match["field"] or "厚度")
     if name is None or name not in document.parameters:
         return None
-    if name.startswith("pitch_") and (
-        name not in document.parameters or len(document.features) != 2
+    pattern_dimension = name in {"pitch_x", "pitch_y", "edge_offset"}
+    if pattern_dimension and (
+        len(document.features) != 2
         or document.features[1].id != "mounting_holes" or document.features[1].type != "Hole"
         or len(document.features[1].params.positions) != 4
     ):
         return None
+    if name.startswith("pitch_") and "edge_offset" in document.parameters and document.parameters[name].expression:
+        raise ParameterError("孔距由孔中心边距计算，请修改孔中心边距或板的尺寸")
     unit = UNITS.get((match["unit"] or "").lower(), document.units)
     amount = float(match["amount"]) * UNIT_TO_MM[unit] / UNIT_TO_MM[document.units]
     operation = match["op"] or match["thickness"]
@@ -63,7 +67,7 @@ def _change(source: str, document: CADDocumentIR, fields: dict[str, str]):
         amount = current + amount if operation in ("增加", "加厚") else current - amount
     if amount <= 0:
         raise ParameterError("修改后的尺寸必须大于零")
-    targets = [document.features[1].id] if name.startswith("pitch_") or name == "inner_diameter" else [base.id]
+    targets = [document.features[1].id] if pattern_dimension or name == "inner_diameter" else [base.id]
     if name in {"width", "depth"}:
         targets.extend(feature.id for feature in document.features[1:] if feature.id == "mounting_holes")
     return name, amount, targets
