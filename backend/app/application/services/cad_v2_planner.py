@@ -29,6 +29,7 @@ def _explicit_units(prompt: str) -> set[str]:
 
 
 PLATE_LABELS = {
+    "edge_offset": (r"(?:孔中心)?距相邻两边各|孔中心到相邻两边各", "孔中心边距"),
     "length": (r"长(?:度)?|length", "长度"),
     "width": (r"宽(?:度)?|width", "宽度"),
     "thickness": (r"厚(?:度)?|高(?:度)?|thickness|height", "厚度"),
@@ -150,7 +151,8 @@ def _plate_fields(prompt: str, default_unit: str, question: str = "") -> tuple[d
     text = re.sub(r"不打孔|不开孔|无孔", "", text)
     has_holes = bool(re.search(r"孔|holes?", text, re.I)) or any(key.startswith("pitch_") or key == "hole_diameter" for key in fields)
     through = bool(re.search(r"通孔|through", text, re.I))
-    centered = bool(re.search(r"四角|居中|中心对称|对称布置|centered|centred", text, re.I))
+    centered = "edge_offset" in fields or bool(re.search(r"四角|居中|中心对称|对称布置|centered|centred", text, re.I))
+    has_holes |= "edge_offset" in fields
     count = None
     counts: list[int] = [0] if plain_plate else []
 
@@ -241,7 +243,17 @@ def _plate_requirements(prompt: str, clarification: list[dict[str, str]] | None)
         return None
     missing = [key for key in ("length", "width", "thickness") if key not in values]
     if holes:
-        missing += [key for key in ("hole_diameter", "pitch_x", "pitch_y") if key not in values]
+        if "edge_offset" in values:
+            for key, span in (("pitch_x", "length"), ("pitch_y", "width")):
+                if span in values:
+                    pitch = values[span] - 2 * values["edge_offset"]
+                    if key in values and abs(values[key] - pitch) > 1e-8:
+                        raise RequirementError("孔距与孔中心边距冲突，请明确最终尺寸")
+                    values[key] = pitch
+        if "hole_diameter" not in values:
+            missing.append("hole_diameter")
+        if "edge_offset" not in values:
+            missing += [key for key in ("pitch_x", "pitch_y") if key not in values]
         if count is None:
             missing.append("hole_count")
         if not through:
@@ -288,6 +300,13 @@ def _plate(prompt: str, document_id: str, clarification: list[dict[str, str]] | 
         parameters.update({"hole_diameter": _parameter(diameter, "孔径 / Hole diameter"),
                            "pitch_x": _parameter(pitch_x, "水平孔距 / X pitch"),
                            "pitch_y": _parameter(pitch_y, "垂直孔距 / Y pitch")})
+        if "edge_offset" in values:
+            parameters["edge_offset"] = _parameter(values["edge_offset"], "孔中心边距 / Edge offset")
+            for key, span in (("pitch_x", "width"), ("pitch_y", "depth")):
+                parameters[key] = {
+                    "expression": f"{span}-2*edge_offset", "min": 0.001,
+                    "label": parameters[key]["label"], "editable": False,
+                }
         positions = [[x, y, 0] for x in ("(width-pitch_x)/2", "(width+pitch_x)/2")
                      for y in ("(depth-pitch_y)/2", "(depth+pitch_y)/2")]
         features.append({"id": "mounting_holes", "type": "Hole", "inputs": ["plate"],

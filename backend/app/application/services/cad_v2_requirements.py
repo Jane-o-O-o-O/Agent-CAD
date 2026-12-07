@@ -235,6 +235,15 @@ def _explicit_requirements(prompt: str, clarification: list[dict[str, str]] | No
                         record(("hole_diameter",), index, text, kind="hole_diameter", value=amount)
                     else:
                         record(("hole_pitch", pitch_axes[0]), index, text, kind="hole_pitch", axis=pitch_axes[0], value=amount)
+    if "安装板" in prompt or "矩形板" in prompt or "平板" in prompt:
+        for index, text in enumerate(sources):
+            for match in re.finditer(r"(?:(?:孔中心)?距|孔中心到)相邻两边各\s*" + MEASURE, text, re.I):
+                offset = _measurement(match, _unit(text, original_unit))
+                for axis in ("x", "y"):
+                    span = facts.get(("body_dimension", axis))
+                    if span and span["value"] > 2 * offset:
+                        record(("hole_edge_pitch", axis), index, match.group(), kind="hole_pitch",
+                               axis=axis, value=span["value"] - 2 * offset)
     if facts.get(("hole_count",), {}).get("count") == 0:
         obsolete = {key for key in facts if key == ("feature", "Hole") or key[0].startswith("hole_") and key != ("hole_count",)}
         for key in obsolete:

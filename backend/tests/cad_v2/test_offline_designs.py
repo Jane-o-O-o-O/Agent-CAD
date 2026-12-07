@@ -187,3 +187,17 @@ async def test_sleeve_conflict_can_be_resolved_without_repeating_it():
         await plan(prompt, "sleeve", clarification=[{"question": question, "answer": "外径45外径50"}])
     design = await plan(prompt, "sleeve", clarification=[{"question": question, "answer": "4.5cm"}])
     assert compile_ir(design).expected_geometry["bbox"] == [45, 45, 30]
+
+
+async def test_equal_offsets_remain_parametric_after_resize():
+    plate = await plan(PLATE + "孔中心距相邻两边各10mm", "plate")
+    checks = plate.metadata["requirements"]["requirements"]
+    assert sorted(c["value"] for c in checks if c["kind"] == "hole_pitch") == [30, 60]
+    assert not plate.parameters["pitch_x"].editable
+    changed = await edited(plate, "板长改为100mm")
+    assert compile_ir(changed).features[1].params["positions"] == [[10, 10, 0], [10, 40, 0], [90, 10, 0], [90, 40, 0]]
+
+
+async def test_offset_and_conflicting_pitch_require_clarification():
+    with pytest.raises(RequirementError, match="边距冲突"):
+        await plan(PLATE + "距相邻两边各10mm，孔距60×20", "plate")
