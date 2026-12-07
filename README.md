@@ -81,7 +81,20 @@ The following fully specified Chinese prompt matches the supported offline mount
 生成一块长 80 mm、宽 50 mm、厚 8 mm 的安装板，在四角开四个直径 6 mm 的通孔，孔中心的水平距离为 60 mm，垂直距离为 30 mm。
 ```
 
-After generation, submit an incremental edit:
+The workbench also accepts these offline Chinese commands. Create a fresh part for each row, then use edit mode for the second command.
+
+| Create | Edit | Expected result |
+|---|---|---|
+| `80×50×8mm安装板，四角4个φ6通孔，孔距60×30` | `加厚2mm，水平孔距改为50mm` | 10 mm thick plate with 50 × 30 mm pitch |
+| `80×50×8mm安装板，四角4个φ6通孔，孔中心距相邻两边各10mm` | `板长改为100mm` | 10 mm edge offsets with 80 mm horizontal pitch |
+| `生成一个外径40mm、内径20mm、长度30mm的空心轴套` | `外径改成5cm，内径设为24mm` | 50 mm OD, 24 mm bore, 30 mm length |
+| `生成一个长60mm、宽40mm、高20mm的长方体` | `长度增加10mm，宽度改为30mm` | 70 × 30 × 20 mm cuboid |
+
+Enter horizontal pitch first. Resizing a pitch-driven plate keeps the spacing and recenters the pattern. Resizing an offset-driven plate recomputes both pitches. Use `孔中心边距改为12mm` to adjust the offset. Separate bores require pitch greater than diameter and material between each bore and the plate edge.
+
+The planner validates combined dimension changes together. It asks for missing sleeve dimensions and accepts a reply such as `30mm` when one measurement is requested.
+
+For the original four-hole plate, you can also submit an incremental edit:
 
 ```text
 将左边两个孔的直径改成8mm，并将右边两个孔向左移动5mm，其他保持不变。
