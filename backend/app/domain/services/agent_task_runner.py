@@ -78,7 +78,7 @@ class AgentTaskRunner(TaskRunner):
                 include_system=settings.skills_include_system,
                 max_body_chars=settings.skills_max_body_chars,
             )
-        self._flow = AgentScopeFlow(
+        self._flow_options = dict(
             agent_id=self._agent_id,
             session_id=self._session_id,
             sandbox=self._sandbox,
@@ -89,6 +89,7 @@ class AgentTaskRunner(TaskRunner):
             user_id=self._user_id,
             skill_registry=skill_registry,
         )
+        self._flow = None
 
     async def _put_and_add_event(self, task: Task, event: AgentEvent) -> None:
         event_id = await task.output_stream.put(event.model_dump_json())
@@ -345,6 +346,7 @@ class AgentTaskRunner(TaskRunner):
             logger.info(f"Agent {self._agent_id} message processing task started")
             await self._sandbox.ensure_sandbox()
             await self._mcp_tool.initialized(await self._mcp_repository.get_mcp_config())
+            self._flow = AgentScopeFlow(**self._flow_options)
             while not await task.input_stream.is_empty():
                 event = await self._pop_event(task)
                 self._pending_output_files = []
