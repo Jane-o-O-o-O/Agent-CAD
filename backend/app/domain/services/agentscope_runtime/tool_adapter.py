@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import logging
 import json
 from typing import Any, Callable
 
@@ -50,21 +51,27 @@ def _tool_result_to_text(result: Any) -> str:
     return str(result)
 
 
+async def _invoke(toolkit: str, name: str, invoke: Callable[..., Any], /, **arguments: Any) -> ToolChunk:
+    try:
+        result = await invoke(**arguments)
+        text = _tool_result_to_text(result)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Tool %s failed (%s)", name, type(exc).__name__)
+        result = ToolResult(success=False, message=f"Tool {name} failed ({type(exc).__name__}).")
+        text = result.model_dump_json()
+    failed = (isinstance(result, ToolResult) and not result.success) or (
+        isinstance(result, dict) and result.get("success") is False
+    )
+    return ToolChunk(
+        content=[TextBlock(text=text)],
+        state=ToolResultState.ERROR if failed else ToolResultState.SUCCESS,
+        metadata={"toolkit": toolkit, "tool_name": name, "raw_result": result},
+    )
+
+
 def _make_tool_callable(tool: Tool) -> Callable[..., Any]:
     async def call_tool(**kwargs: Any) -> ToolChunk:
-        raw_result = await tool.ainvoke(**kwargs)
-        state = ToolResultState.SUCCESS
-        if isinstance(raw_result, ToolResult) and not raw_result.success:
-            state = ToolResultState.ERROR
-        return ToolChunk(
-            content=[TextBlock(text=_tool_result_to_text(raw_result))],
-            state=state,
-            metadata={
-                "toolkit": tool.toolkit.name,
-                "tool_name": tool.name,
-                "raw_result": raw_result,
-            },
-        )
+        return await _invoke(tool.toolkit.name, tool.name, tool.ainvoke, **kwargs)
 
     call_tool.__name__ = tool.name
     call_tool.__doc__ = tool.description
@@ -79,19 +86,10 @@ def _make_tool_callable(tool: Tool) -> Callable[..., Any]:
 
 def _make_schema_tool_callable(toolkit: Any, tool_name: str) -> Callable[..., Any]:
     async def call_tool(**kwargs: Any) -> ToolChunk:
-        raw_result = await toolkit.invoke_function(tool_name, **kwargs)
-        state = ToolResultState.SUCCESS
-        if isinstance(raw_result, ToolResult) and not raw_result.success:
-            state = ToolResultState.ERROR
-        return ToolChunk(
-            content=[TextBlock(text=_tool_result_to_text(raw_result))],
-            state=state,
-            metadata={
-                "toolkit": getattr(toolkit, "name", ""),
-                "tool_name": tool_name,
-                "raw_result": raw_result,
-            },
-        )
+        async def invoke(**arguments):
+            return await toolkit.invoke_function(tool_name, **arguments)
+
+        return await _invoke(toolkit.name, tool_name, invoke, **kwargs)
 
     call_tool.__name__ = tool_name
     return call_tool
