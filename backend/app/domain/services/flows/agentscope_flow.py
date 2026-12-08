@@ -256,14 +256,18 @@ class AgentScopeFlow(BaseFlow):
         return self._done
 
 
-def _parse_tool_args(raw: str) -> dict[str, Any]:
+def _parse_tool_args(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return raw
+    if not isinstance(raw, str):
+        return {} if raw is None else {"value": raw}
     if not raw:
         return {}
     try:
         parsed = json.loads(raw)
         return parsed if isinstance(parsed, dict) else {"value": parsed}
     except json.JSONDecodeError:
-        logger.debug("Failed to parse AgentScope tool args: %s", raw)
+        logger.debug("Malformed tool arguments (%d characters)", len(raw))
         return {"raw": raw}
 
 
@@ -271,6 +275,8 @@ def _question_message(args: dict[str, Any]) -> MessageEvent:
     paths = args.get("attachments") or []
     if isinstance(paths, str):
         paths = [paths]
+    elif not isinstance(paths, list):
+        paths = []
     return MessageEvent(
         message=str(args.get("text") or "Please provide the missing design information."),
         attachments=[FileInfo(file_path=path) for path in paths if isinstance(path, str)],
@@ -295,7 +301,7 @@ def _parse_tool_result(raw: str) -> Any:
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError:
-        logger.debug("Failed to parse AgentScope tool result: %s", raw)
+        logger.debug("Malformed tool result (%d characters)", len(raw))
         return raw
 
     if isinstance(parsed, dict) and "success" in parsed:

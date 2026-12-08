@@ -26,3 +26,12 @@ async def test_adapter_records_errors_without_replaying_or_leaking_input():
     invoke.side_effect = asyncio.CancelledError()
     with pytest.raises(asyncio.CancelledError):
         await _invoke("example", "create", invoke)
+
+
+def test_structured_external_arguments_and_invalid_attachments():
+    from app.domain.services.flows.agentscope_flow import _parse_tool_args, _question_message
+
+    args = {"text": "Diameter?", "attachments": 17}
+    assert _question_message(_parse_tool_args(args)).message == "Diameter?"
+    assert _parse_tool_args('{"size": 8}') == {"size": 8}
+    assert _parse_tool_args("{") == {"raw": "{"}
