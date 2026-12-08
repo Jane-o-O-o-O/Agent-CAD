@@ -100,13 +100,18 @@ def _make_schema_tool_callable(toolkit: Any, tool_name: str) -> Callable[..., An
 def create_agentscope_toolkit(toolkits: list[BaseToolkit]) -> Toolkit:
     """Wrap backend toolkits for AgentScope."""
     tools = []
+    owners: dict[str, str] = {}
     for toolkit in toolkits:
         for item in toolkit.get_tools():
+            name = item.get("function", {}).get("name") if isinstance(item, dict) else item.name
+            if not name:
+                continue
+            if name in owners:
+                raise ValueError(f"Duplicate tool {name} in {owners[name]} and {toolkit.name}")
+            owners[name] = toolkit.name
             if isinstance(item, dict):
                 function_schema = item.get("function", {})
-                tool_name = function_schema.get("name")
-                if not tool_name:
-                    continue
+                tool_name = name
                 tools.append(
                     SchemaBackedFunctionTool(
                         func=_make_schema_tool_callable(toolkit, tool_name),
