@@ -151,8 +151,8 @@ class AgentScopeFlow(BaseFlow):
 
         text_parts: list[str] = []
         tool_call_names: dict[str, str] = {}
-        tool_call_args: dict[str, str] = {}
-        tool_result_text: dict[str, str] = {}
+        tool_call_args: dict[str, list[str]] = {}
+        tool_result_text: dict[str, list[str]] = {}
 
         reply_stream = self._agent.reply_stream(UserMsg("user", content))
         async for event in reply_stream:
@@ -165,8 +165,8 @@ class AgentScopeFlow(BaseFlow):
 
             if isinstance(event, ToolCallStartEvent):
                 tool_call_names[event.tool_call_id] = event.tool_call_name
-                tool_call_args[event.tool_call_id] = ""
-                tool_result_text[event.tool_call_id] = ""
+                tool_call_args[event.tool_call_id] = []
+                tool_result_text[event.tool_call_id] = []
                 yield ToolEvent(
                     status=ToolStatus.CALLING,
                     tool_call_id=event.tool_call_id,
@@ -180,30 +180,26 @@ class AgentScopeFlow(BaseFlow):
                 continue
 
             if isinstance(event, ToolCallDeltaEvent):
-                tool_call_args[event.tool_call_id] = (
-                    tool_call_args.get(event.tool_call_id, "") + event.delta
-                )
+                tool_call_args.setdefault(event.tool_call_id, []).append(event.delta or "")
                 continue
 
             if isinstance(event, ToolCallEndEvent):
                 continue
 
             if isinstance(event, ToolResultTextDeltaEvent):
-                tool_result_text[event.tool_call_id] = (
-                    tool_result_text.get(event.tool_call_id, "") + event.delta
-                )
+                tool_result_text.setdefault(event.tool_call_id, []).append(event.delta or "")
                 continue
 
             if isinstance(event, ToolResultEndEvent):
-                tool_name = tool_call_names.get(event.tool_call_id, "")
-                result = _parse_tool_result(tool_result_text.get(event.tool_call_id, ""))
+                tool_name = tool_call_names.pop(event.tool_call_id, "")
+                result = _parse_tool_result("".join(tool_result_text.pop(event.tool_call_id, [])))
                 yield ToolEvent(
                     status=ToolStatus.CALLED,
                     tool_call_id=event.tool_call_id,
                     tool_name=self._tool_names.get(tool_name, tool_name),
                     function_name=tool_name,
                     function_args=_parse_tool_args(
-                        tool_call_args.get(event.tool_call_id, ""),
+                        "".join(tool_call_args.pop(event.tool_call_id, [])),
                     ),
                     function_result=result,
                 )
