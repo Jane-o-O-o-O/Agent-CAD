@@ -228,12 +228,16 @@ class AgentDomainService:
             logger.info(f"Session {session_id} started")
             logger.debug(f"Session {session_id} task: {task}")
            
-            while task and not task.done:
+            while task:
+                # A short turn can finish before the first SSE read.
+                draining = task.done
                 event_id, event_str = await task.output_stream.get(
                     start_id=latest_event_id,
-                    block_ms=OUTPUT_STREAM_POLL_MS,
+                    block_ms=None if draining else OUTPUT_STREAM_POLL_MS,
                 )
                 if event_str is None:
+                    if draining:
+                        break
                     logger.debug(f"No event found in Session {session_id}'s event queue")
                     continue
                 latest_event_id = event_id
