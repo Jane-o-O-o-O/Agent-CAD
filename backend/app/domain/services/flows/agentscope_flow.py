@@ -16,7 +16,7 @@ from agentscope.event import (
     ToolResultEndEvent,
     ToolResultTextDeltaEvent,
 )
-from agentscope.message import UserMsg
+from agentscope.message import ToolResultState, UserMsg
 
 from app.core.config import get_settings
 from app.domain.external.browser import Browser
@@ -193,6 +193,8 @@ class AgentScopeFlow(BaseFlow):
             if isinstance(event, ToolResultEndEvent):
                 tool_name = tool_call_names.pop(event.tool_call_id, "")
                 result = _parse_tool_result("".join(tool_result_text.pop(event.tool_call_id, [])))
+                if event.state == ToolResultState.ERROR and not (isinstance(result, ToolResult) and not result.success):
+                    result = ToolResult(success=False, message="Tool execution failed", data=result)
                 yield ToolEvent(
                     status=ToolStatus.CALLED,
                     tool_call_id=event.tool_call_id,

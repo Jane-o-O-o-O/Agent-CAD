@@ -35,3 +35,41 @@ def test_structured_external_arguments_and_invalid_attachments():
     assert _question_message(_parse_tool_args(args)).message == "Diameter?"
     assert _parse_tool_args('{"size": 8}') == {"size": 8}
     assert _parse_tool_args("{") == {"raw": "{"}
+
+
+def make_flow(events, closed):
+    from app.domain.services.flows.agentscope_flow import AgentScopeFlow
+
+    async def stream(message):
+        try:
+            for event in events:
+                yield event
+        finally:
+            closed.set()
+
+    flow = AgentScopeFlow.__new__(AgentScopeFlow)
+    flow._agent = SimpleNamespace(reply_stream=stream)
+    flow._tool_names = {}
+    flow._skill_registry = None
+    flow._needs_fresh_agent = False
+    return flow
+
+
+async def test_interleaved_calls_keep_arguments_and_sdk_failures():
+    from agentscope.event import ToolCallStartEvent, ToolCallDeltaEvent, ToolResultEndEvent
+    from agentscope.message import ToolResultState
+    from app.domain.models.message import Message
+    from app.domain.models.event import ToolStatus, ToolEvent
+
+    events = []
+    for name in ["left", "right"]:
+        events.append(ToolCallStartEvent(reply_id="r", tool_call_id=name, tool_call_name=name))
+        for delta in ['{"name":', f'"{name}"}}']:
+            events.append(ToolCallDeltaEvent(reply_id="r", tool_call_id=name, delta=delta))
+    for name in ["right", "left"]:
+        events.append(ToolResultEndEvent(reply_id="r", tool_call_id=name, state=ToolResultState.ERROR))
+    flow = make_flow(events, asyncio.Event())
+    completed = [e async for e in flow.run(Message(message="run"))
+                 if isinstance(e, ToolEvent) and e.status == ToolStatus.CALLED]
+    assert [e.function_args["name"] for e in completed] == ["right", "left"]
+    assert all(not e.function_result.success for e in completed)
