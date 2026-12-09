@@ -85,3 +85,20 @@ async def test_closing_a_partially_read_turn_closes_the_sdk_stream():
     assert (await anext(turn)).delta == "part"
     await turn.aclose()
     assert closed.is_set()
+
+
+async def test_history_keeps_file_only_input_and_caps_longest_message():
+    from app.domain.services.agent_task_runner import AgentTaskRunner, MAX_CONVERSATION_HISTORY_CHARS
+    from app.domain.models.event import MessageEvent
+    from app.domain.models.file import FileInfo
+
+    runner = AgentTaskRunner.__new__(AgentTaskRunner)
+    runner._session_id = "session"
+    session = SimpleNamespace(events=[
+        MessageEvent(message="x" * 20000, role="assistant"),
+        MessageEvent(message="", role="user", attachments=[FileInfo(filename="ring.dxf")]),
+    ])
+    runner._session_repository = SimpleNamespace(find_by_id=AsyncMock(return_value=session))
+    history = await runner._build_conversation_history(None)
+    assert "ring.dxf" in history[-1]["content"]
+    assert sum(len(item["content"]) for item in history) == MAX_CONVERSATION_HISTORY_CHARS

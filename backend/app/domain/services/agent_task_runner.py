@@ -228,7 +228,7 @@ class AgentTaskRunner(TaskRunner):
         history: List[dict[str, str]] = []
         total_chars = 0
         for event in reversed(session.events):
-            if event.id == current_event_id:
+            if isinstance(event, MessageEvent) and event.role == "user" and event.id == current_event_id and current_event_id:
                 continue
             if isinstance(event, MessageEvent):
                 if event.role not in ("user", "assistant"):
@@ -240,8 +240,6 @@ class AgentTaskRunner(TaskRunner):
                 content = _cad_job_history(event)
             else:
                 continue
-            if not content:
-                continue
             if isinstance(event, MessageEvent) and event.attachments:
                 attachment_names = [
                     attachment.filename or attachment.file_path or attachment.file_id
@@ -250,9 +248,14 @@ class AgentTaskRunner(TaskRunner):
                 ]
                 if attachment_names:
                     content = f"{content}\nAttachments: {', '.join(attachment_names)}"
-            next_total = total_chars + len(content)
-            if history and next_total > MAX_CONVERSATION_HISTORY_CHARS:
+            if not content:
+                continue
+            remaining = MAX_CONVERSATION_HISTORY_CHARS - total_chars
+            if remaining <= 0:
                 break
+            if len(content) > remaining:
+                content = "…" + content[-(remaining - 1):] if remaining > 1 else "…"
+            next_total = total_chars + len(content)
             history.append({"role": role, "content": content})
             total_chars = next_total
             if len(history) >= MAX_CONVERSATION_HISTORY_MESSAGES:
