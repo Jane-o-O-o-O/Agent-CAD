@@ -73,3 +73,15 @@ async def test_interleaved_calls_keep_arguments_and_sdk_failures():
                  if isinstance(e, ToolEvent) and e.status == ToolStatus.CALLED]
     assert [e.function_args["name"] for e in completed] == ["right", "left"]
     assert all(not e.function_result.success for e in completed)
+
+
+async def test_closing_a_partially_read_turn_closes_the_sdk_stream():
+    from agentscope.event import TextBlockDeltaEvent
+    from app.domain.models.message import Message
+
+    closed = asyncio.Event()
+    flow = make_flow([TextBlockDeltaEvent(reply_id="r", block_id="b", delta="part")], closed)
+    turn = flow.run(Message(message="run"))
+    assert (await anext(turn)).delta == "part"
+    await turn.aclose()
+    assert closed.is_set()

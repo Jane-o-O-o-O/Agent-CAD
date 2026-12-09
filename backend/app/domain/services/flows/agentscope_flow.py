@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import aclosing
 from typing import Any, AsyncGenerator, Optional
 
 from agentscope.agent import Agent
@@ -149,12 +150,16 @@ class AgentScopeFlow(BaseFlow):
         if conversation_history:
             content = _with_conversation_history(content, conversation_history)
 
+        async with aclosing(self._agent.reply_stream(UserMsg("user", content))) as stream:
+            async for item in self._events(stream):
+                yield item
+
+    async def _events(self, reply_stream) -> AsyncGenerator[BaseEvent, None]:
         text_parts: list[str] = []
         tool_call_names: dict[str, str] = {}
         tool_call_args: dict[str, list[str]] = {}
         tool_result_text: dict[str, list[str]] = {}
 
-        reply_stream = self._agent.reply_stream(UserMsg("user", content))
         async for event in reply_stream:
             if isinstance(event, TextBlockDeltaEvent):
                 delta = event.delta or ""
@@ -208,20 +213,17 @@ class AgentScopeFlow(BaseFlow):
                 question = _cad_clarification_question(tool_name, result)
                 if question:
                     self._needs_fresh_agent = True
-                    await reply_stream.aclose()
                     yield MessageEvent(message=question)
                     yield WaitEvent()
                     return
                 continue
 
             if isinstance(event, ExceedMaxItersEvent):
-                yield ErrorEvent(error="AgentScope maximum iteration count reached")
                 self._done = True
-                await reply_stream.aclose()
+                yield ErrorEvent(error="AgentScope maximum iteration count reached")
                 return
 
             if isinstance(event, (RequireUserConfirmEvent, RequireExternalExecutionEvent)):
-                await reply_stream.aclose()
                 if isinstance(event, RequireExternalExecutionEvent):
                     for call in event.tool_calls:
                         if call.name != "message_ask_user":
@@ -247,8 +249,8 @@ class AgentScopeFlow(BaseFlow):
         final_text = "".join(text_parts).strip()
         if final_text:
             yield MessageEvent(message=final_text)
-        yield DoneEvent()
         self._done = True
+        yield DoneEvent()
 
     def is_done(self) -> bool:
         return self._done
