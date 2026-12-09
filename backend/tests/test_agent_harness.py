@@ -102,3 +102,17 @@ async def test_history_keeps_file_only_input_and_caps_longest_message():
     history = await runner._build_conversation_history(None)
     assert "ring.dxf" in history[-1]["content"]
     assert sum(len(item["content"]) for item in history) == MAX_CONVERSATION_HISTORY_CHARS
+
+
+async def test_dxf_output_path_is_uploaded_once():
+    from app.domain.services.agent_task_runner import AgentTaskRunner
+    from app.domain.models.event import ToolStatus
+
+    runner = AgentTaskRunner.__new__(AgentTaskRunner)
+    runner._sync_cad_output_file = AsyncMock(return_value=None)
+    path = "/tmp/part.dxf"
+    event = SimpleNamespace(status=ToolStatus.CALLED, tool_name="cad", function_result={
+        "success": True, "data": {"file": path, "output_path": path, "validation": {"file": path}},
+    })
+    await runner._sync_cad_result_files(event)
+    runner._sync_cad_output_file.assert_awaited_once_with(path)

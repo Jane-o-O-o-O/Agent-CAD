@@ -162,8 +162,9 @@ class AgentTaskRunner(TaskRunner):
             candidate_paths.append(validation.get("file"))
 
         synced_files = []
-        for file_path in candidate_paths:
-            if isinstance(file_path, str) and file_path.lower().endswith(".dxf"):
+        paths = dict.fromkeys(path for path in candidate_paths if isinstance(path, str))
+        for file_path in paths:
+            if file_path.lower().endswith(".dxf"):
                 file_info = await self._sync_cad_output_file(file_path)
                 if file_info:
                     synced_files.append(file_info.model_dump())
@@ -417,8 +418,15 @@ class AgentTaskRunner(TaskRunner):
                 # TODO: move to tool function
                 await self._handle_tool_event(event)
             elif isinstance(event, MessageEvent):
-                if self._pending_output_files and not event.attachments:
-                    event.attachments = list(self._pending_output_files)
+                if self._pending_output_files:
+                    files = list(event.attachments or [])
+                    for output in self._pending_output_files:
+                        files = [item for item in files if not (
+                            (output.file_id and output.file_id == item.file_id)
+                            or (output.file_path and output.file_path == item.file_path)
+                        )]
+                        files.append(output)
+                    event.attachments = files
                     self._pending_output_files = []
                 await self._sync_message_attachments_to_storage(event)
             yield event
