@@ -116,3 +116,14 @@ async def test_dxf_output_path_is_uploaded_once():
     })
     await runner._sync_cad_result_files(event)
     runner._sync_cad_output_file.assert_awaited_once_with(path)
+
+
+async def test_mcp_closes_even_when_sandbox_teardown_fails():
+    from app.domain.services.agent_task_runner import AgentTaskRunner
+
+    runner = AgentTaskRunner.__new__(AgentTaskRunner)
+    runner._sandbox = SimpleNamespace(destroy=AsyncMock(side_effect=RuntimeError("sandbox")))
+    runner._mcp_tool = SimpleNamespace(cleanup=AsyncMock())
+    with pytest.raises(RuntimeError, match="sandbox"):
+        await runner.destroy()
+    runner._mcp_tool.cleanup.assert_awaited_once()

@@ -1,5 +1,6 @@
 from typing import Any, Optional, AsyncGenerator, List
 import asyncio
+from contextlib import aclosing
 import logging
 import os
 import debugpy
@@ -368,20 +369,21 @@ class AgentTaskRunner(TaskRunner):
                     else []
                 )
                 
-                async for event in self._run_flow(message_obj, conversation_history):
-                    if isinstance(event, MessageDeltaEvent):
-                        await task.output_stream.put(event.model_dump_json())
-                        continue
+                async with aclosing(self._run_flow(message_obj, conversation_history)) as turn:
+                    async for event in turn:
+                        if isinstance(event, MessageDeltaEvent):
+                            await task.output_stream.put(event.model_dump_json())
+                            continue
 
-                    await self._put_and_add_event(task, event)
-                    if isinstance(event, MessageEvent):
-                        await self._session_repository.update_latest_message(self._session_id, event.message, event.timestamp)
-                        await self._session_repository.increment_unread_message_count(self._session_id)
-                    elif isinstance(event, WaitEvent):
-                        await self._session_repository.update_status(self._session_id, SessionStatus.WAITING)
-                        return
-                    if not await task.input_stream.is_empty():
-                        break
+                        await self._put_and_add_event(task, event)
+                        if isinstance(event, MessageEvent):
+                            await self._session_repository.update_latest_message(self._session_id, event.message, event.timestamp)
+                            await self._session_repository.increment_unread_message_count(self._session_id)
+                        elif isinstance(event, WaitEvent):
+                            await self._session_repository.update_status(self._session_id, SessionStatus.WAITING)
+                            return
+                        if not await task.input_stream.is_empty():
+                            break
 
             await self._session_repository.update_status(self._session_id, SessionStatus.COMPLETED)
         except asyncio.CancelledError:
@@ -413,23 +415,24 @@ class AgentTaskRunner(TaskRunner):
             yield ErrorEvent(error="No message")
             return
 
-        async for event in self._flow.run(message, conversation_history=conversation_history):
-            if isinstance(event, ToolEvent):
-                # TODO: move to tool function
-                await self._handle_tool_event(event)
-            elif isinstance(event, MessageEvent):
-                if self._pending_output_files:
-                    files = list(event.attachments or [])
-                    for output in self._pending_output_files:
-                        files = [item for item in files if not (
-                            (output.file_id and output.file_id == item.file_id)
-                            or (output.file_path and output.file_path == item.file_path)
-                        )]
-                        files.append(output)
-                    event.attachments = files
-                    self._pending_output_files = []
-                await self._sync_message_attachments_to_storage(event)
-            yield event
+        async with aclosing(self._flow.run(message, conversation_history=conversation_history)) as stream:
+            async for event in stream:
+                if isinstance(event, ToolEvent):
+                    # TODO: move to tool function
+                    await self._handle_tool_event(event)
+                elif isinstance(event, MessageEvent):
+                    if self._pending_output_files:
+                        files = list(event.attachments or [])
+                        for output in self._pending_output_files:
+                            files = [item for item in files if not (
+                                (output.file_id and output.file_id == item.file_id)
+                                or (output.file_path and output.file_path == item.file_path)
+                            )]
+                            files.append(output)
+                        event.attachments = files
+                        self._pending_output_files = []
+                    await self._sync_message_attachments_to_storage(event)
+                yield event
 
         logger.info(f"Agent {self._agent_id} completed processing one message")
 
@@ -443,14 +446,12 @@ class AgentTaskRunner(TaskRunner):
         """Destroy the task and release resources"""
         logger.info("Starting to destroy agent task")
         
-        # Destroy sandbox environment
-        if self._sandbox:
-            logger.debug(f"Destroying Agent {self._agent_id}'s sandbox environment")
-            await self._sandbox.destroy()
-        
-        if self._mcp_tool:
-            logger.debug(f"Destroying Agent {self._agent_id}'s MCP tool")
-            await self._mcp_tool.cleanup()
+        try:
+            if self._sandbox:
+                await self._sandbox.destroy()
+        finally:
+            if self._mcp_tool:
+                await self._mcp_tool.cleanup()
         
         logger.debug(f"Agent {self._agent_id} has been fully closed and resources cleared")
 
