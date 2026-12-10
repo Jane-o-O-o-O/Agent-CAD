@@ -97,7 +97,7 @@ class AgentTaskRunner(TaskRunner):
         event.id = event_id
         await self._session_repository.add_event(self._session_id, event)
     
-    async def _pop_event(self, task: Task) -> AgentEvent:
+    async def _pop_event(self, task: Task) -> Optional[AgentEvent]:
         event_id, event_str = await task.input_stream.pop()
         if event_str is None:
             logger.warning(f"Agent {self._agent_id} received empty message")
@@ -354,20 +354,19 @@ class AgentTaskRunner(TaskRunner):
             self._flow = AgentScopeFlow(**self._flow_options)
             while not await task.input_stream.is_empty():
                 event = await self._pop_event(task)
+                if event is None:
+                    break
+                if not isinstance(event, MessageEvent):
+                    logger.warning("Ignoring unexpected agent input: %s", type(event).__name__)
+                    continue
                 self._pending_output_files = []
-                message = ""
-                if isinstance(event, MessageEvent):
-                    message = event.message or ""
-                    await self._sync_message_attachments_to_sandbox(event)
+                message = event.message or ""
+                await self._sync_message_attachments_to_sandbox(event)
                     
-                logger.info(f"Agent {self._agent_id} received new message: {message[:50]}...")
+                logger.info("Agent %s received %d characters", self._agent_id, len(message))
 
                 message_obj = Message(message=message, attachments=[attachment.file_path for attachment in event.attachments])
-                conversation_history = (
-                    await self._build_conversation_history(event.id)
-                    if isinstance(event, MessageEvent)
-                    else []
-                )
+                conversation_history = await self._build_conversation_history(event.id)
                 
                 async with aclosing(self._run_flow(message_obj, conversation_history)) as turn:
                     async for event in turn:
@@ -375,6 +374,8 @@ class AgentTaskRunner(TaskRunner):
                             await task.output_stream.put(event.model_dump_json())
                             continue
 
+                        if isinstance(event, WaitEvent) and not await task.input_stream.is_empty():
+                            break
                         await self._put_and_add_event(task, event)
                         if isinstance(event, MessageEvent):
                             await self._session_repository.update_latest_message(self._session_id, event.message, event.timestamp)
