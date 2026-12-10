@@ -466,7 +466,9 @@ def _cad_job_history(event: ToolEvent) -> str:
     fields = [f"{key}={data[key]}" for key in ("job_id", "document_id", "revision_id", "status") if data.get(key)]
     if not fields:
         return ""
-    job = data.get("job") or {}
-    if job.get("base_revision"):
+    if data.get("status") == "awaiting_input" and data.get("job_id"):
+        fields.append(f"clarification_job_id={data['job_id']}")
+    job = data.get("job")
+    if isinstance(job, dict) and job.get("base_revision"):
         fields.append(f"expected_revision={job['base_revision']}")
     return f"CAD tool {event.function_name}: " + ", ".join(fields)

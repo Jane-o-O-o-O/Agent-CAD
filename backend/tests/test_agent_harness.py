@@ -148,3 +148,16 @@ async def test_stalled_response_stops_once_and_closes_stream():
     events = [event async for event in flow.run(Message(message="test"))]
     assert len(events) == 1 and isinstance(events[0], ErrorEvent)
     assert flow.is_done() and closed.is_set()
+
+
+def test_waiting_jobs_retain_the_exact_continuation_and_revision():
+    from app.domain.services.agent_task_runner import _cad_job_history
+
+    event = SimpleNamespace(function_name="cad_v2_edit", function_result={"data": {
+        "job_id": "job1", "document_id": "part", "status": "awaiting_input",
+        "job": {"base_revision": "r1"},
+    }})
+    history = _cad_job_history(event)
+    assert "clarification_job_id=job1" in history and "expected_revision=r1" in history
+    event.function_result["data"]["status"] = "completed"
+    assert "clarification_job_id" not in _cad_job_history(event)
