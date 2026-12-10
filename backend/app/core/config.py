@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     agentscope_context_size: int = 128000
     agentscope_max_iters: int = 20
     agentscope_max_retries: int = 3
+    agentscope_idle_timeout_seconds: float = 300
     model_reasoning_effort: str | None = None
     service_tier: str | None = None
     deepseek_thinking_type: str | None = "disabled"

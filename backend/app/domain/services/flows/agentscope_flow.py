@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from contextlib import aclosing
@@ -62,6 +63,8 @@ logger = logging.getLogger(__name__)
 class AgentScopeFlow(BaseFlow):
     """AgentScope-backed flow that preserves the backend event contract."""
 
+    _idle_timeout: float | None = None
+
     def __init__(
         self,
         agent_id: str,
@@ -75,6 +78,7 @@ class AgentScopeFlow(BaseFlow):
         skill_registry: Optional[SkillRegistry] = None,
     ):
         settings = get_settings()
+        self._idle_timeout = settings.agentscope_idle_timeout_seconds or None
         self._skill_registry = skill_registry
         toolkits = [
             ShellToolkit(sandbox),
@@ -160,7 +164,20 @@ class AgentScopeFlow(BaseFlow):
         tool_call_args: dict[str, list[str]] = {}
         tool_result_text: dict[str, list[str]] = {}
 
-        async for event in reply_stream:
+        while True:
+            deadline = asyncio.timeout(self._idle_timeout)
+            try:
+                async with deadline:
+                    event = await anext(reply_stream)
+            except StopAsyncIteration:
+                break
+            except TimeoutError:
+                if not deadline.expired():
+                    raise
+                self._needs_fresh_agent = True
+                self._done = True
+                yield ErrorEvent(error="Agent response timed out while waiting for progress.")
+                return
             if isinstance(event, TextBlockDeltaEvent):
                 delta = event.delta or ""
                 if delta:

@@ -127,3 +127,24 @@ async def test_mcp_closes_even_when_sandbox_teardown_fails():
     with pytest.raises(RuntimeError, match="sandbox"):
         await runner.destroy()
     runner._mcp_tool.cleanup.assert_awaited_once()
+
+
+async def test_stalled_response_stops_once_and_closes_stream():
+    from app.domain.models.message import Message
+    from app.domain.models.event import ErrorEvent
+
+    closed = asyncio.Event()
+
+    async def stalled(message):
+        try:
+            await asyncio.Event().wait()
+            yield None
+        finally:
+            closed.set()
+
+    flow = make_flow([], closed)
+    flow._agent.reply_stream = stalled
+    flow._idle_timeout = 0.02
+    events = [event async for event in flow.run(Message(message="test"))]
+    assert len(events) == 1 and isinstance(events[0], ErrorEvent)
+    assert flow.is_done() and closed.is_set()
