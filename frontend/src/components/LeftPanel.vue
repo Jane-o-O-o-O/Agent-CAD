@@ -1,25 +1,17 @@
 <template>
-  <div :class="isLeftPanelShow ?
-    'h-full flex flex-col' :
-    'h-full flex flex-col fixed top-0 start-0 bottom-0 z-[1]'" :style="isLeftPanelShow ?
-      'width: 300px; transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1);' :
-      'width: 24px; transition: width 0.36s cubic-bezier(0.4, 0, 0.2, 1);'">
-    <div
-      :class="isLeftPanelShow ?
-        'cad-left-panel flex flex-col overflow-hidden h-full opacity-100 translate-x-0' :
-        'cad-left-panel flex flex-col overflow-hidden fixed top-3 start-3 bottom-3 z-[1] opacity-0 pointer-events-none -translate-x-10'"
-      :style="(isLeftPanelShow ? 'width: 300px;' : 'width: 0px;') + ' transition: opacity 0.2s, transform 0.2s, width 0.2s;'">
-
+  <aside v-show="isLeftPanelShow" class="cad-left-panel flex h-full w-[252px] shrink-0 flex-col" aria-label="工作区导航">
+    <div class="flex h-full min-h-0 flex-col overflow-hidden">
       <!-- 顶部折叠按钮 -->
       <div class="flex items-center px-3 h-[52px] flex-shrink-0">
         <div class="flex justify-between w-full px-1 pt-2">
           <div class="relative flex">
-            <div
+            <button type="button" title="收起侧栏" aria-label="收起侧栏"
               class="cad-icon-button flex h-8 w-8 items-center justify-center cursor-pointer"
               @click="toggleLeftPanel">
               <PanelLeft class="h-5 w-5 text-[var(--icon-secondary)]" />
-            </div>
+            </button>
           </div>
+          <strong class="self-center text-sm">Agent-CAD</strong>
         </div>
       </div>
 
@@ -28,6 +20,7 @@
 
         <!-- 新建任务 -->
         <div
+          role="button" tabindex="0" @keydown.enter="handleNewTaskClick" @keydown.space.prevent="handleNewTaskClick"
           @click="handleNewTaskClick"
           class="cad-nav-row flex items-center rounded-[10px] cursor-pointer transition-colors w-full gap-[12px] h-[40px] ps-[9px] pe-[2px]"
           :class="isHomeRoute ? 'is-active' : ''">
@@ -47,13 +40,16 @@
           </div>
         </div>
 
+        <RouterLink v-if="!cadV2Standalone" to="/chat/cad"
+          class="cad-nav-row flex h-10 items-center gap-3 rounded-lg px-3 text-sm" active-class="is-active">
+          <DraftingCompass :size="18" />二维制图
+        </RouterLink>
         <RouterLink
           to="/chat/cad-v2"
           class="cad-nav-row flex items-center rounded-[10px] transition-colors w-full gap-[12px] h-[40px] ps-[9px] pe-[2px]"
           :class="route.path === '/chat/cad-v2' ? 'is-active' : ''">
           <Box :size="18" class="shrink-0 text-[var(--text-primary)]" />
           <span class="flex-1 text-[14px] text-[var(--text-primary)]">三维 CAD 工作台</span>
-          <span class="mr-2 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700">V2</span>
         </RouterLink>
 
         <!-- Claw 入口 -->
@@ -114,11 +110,11 @@
 
       </div>
     </div>
-  </div>
+  </aside>
 </template>
 
 <script setup lang="ts">
-import { PanelLeft, Command, MessageSquareDashed, ChevronUp, SquarePen, Box } from 'lucide-vue-next';
+import { PanelLeft, Command, MessageSquareDashed, ChevronUp, SquarePen, Box, DraftingCompass } from 'lucide-vue-next';
 import SessionItem from './SessionItem.vue';
 import { useLeftPanel } from '../composables/useLeftPanel';
 import { computed, ref, onMounted, watch, onUnmounted } from 'vue';
