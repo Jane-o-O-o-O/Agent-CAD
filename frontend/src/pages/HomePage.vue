@@ -20,7 +20,10 @@
           <div class="flex items-center gap-2">
             <div
               class="relative flex items-center"
-              aria-expanded="false"
+              :aria-expanded="showUserMenu"
+              role="button" tabindex="0" aria-label="账户菜单"
+              @click="showUserMenu = true" @keydown.enter="showUserMenu = true"
+              @keydown.esc="showUserMenu = false"
               aria-haspopup="dialog"
               @mouseenter="handleUserMenuEnter"
               @mouseleave="handleUserMenuLeave">
@@ -45,21 +48,24 @@
 
       <main class="cad-shortcut-stage mx-auto flex w-full max-w-[900px] flex-1 items-center pb-8 pt-3">
         <section class="w-full">
-          <div class="cad-home-greeting" aria-label="CAD大王初始问候">
-            <h1>吾乃CAD大王，有什么我能帮你的吗？</h1>
-            <p>Ciallo～(∠・ω&lt; )⌒★</p>
+          <div class="workspace-start">
+            <h1>新建设计任务</h1>
+            <nav aria-label="工作台">
+              <RouterLink to="/chat/cad"><DraftingCompass :size="17" />二维制图</RouterLink>
+              <RouterLink to="/chat/cad-v2"><Box :size="17" />三维建模</RouterLink>
+            </nav>
           </div>
           <div class="cad-command-deck cad-quick-command cad-doubao-composer relative overflow-hidden rounded-[24px] border border-[var(--border-light)] px-2.5 py-2.5 sm:px-3 sm:py-3">
             <div class="cad-scanline" aria-hidden="true"></div>
             <div class="relative">
               <div class="cad-input-dock flex w-full flex-col rounded-[18px]">
                 <ChatBox
-                  :rows="2"
+                  :rows="4"
                   v-model="message"
                   v-model:attachments="attachments"
                   @submit="handleSubmit"
                   :isRunning="isSubmitting"
-                  placeholder="给 CAD大王 一个 CAD 任务...">
+                  placeholder="描述零件尺寸、特征和制图要求…">
                   <template #footer-actions>
                     <div class="cad-home-shortcuts grid min-w-0 flex-1 grid-cols-7 items-center gap-1">
                       <button
@@ -93,7 +99,7 @@ import ChatBox from '../components/ChatBox.vue';
 import { showErrorToast } from '../utils/toast';
 import * as agentApi from '../api/agent';
 import {
-  Bot,
+  Bot, Box, DraftingCompass,
   PanelLeft,
 } from 'lucide-vue-next';
 import AgentCadLogoTextIcon from '../components/icons/AgentCadLogoTextIcon.vue';
@@ -173,3 +179,39 @@ const handleSubmit = async () => {
   }
 };
 </script>
+
+<style scoped>
+.cad-shortcut-stage {
+  transform: none;
+  max-width: 840px;
+}
+.workspace-start, .workspace-start nav, .workspace-start a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.workspace-start {
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.workspace-start h1 { font-size: 24px; font-weight: 650; }
+.workspace-start a {
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 550;
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: var(--cad-blue);
+  background: var(--cad-panel);
+}
+.workspace-start a:hover { color: white; background: #087968; }
+.cad-command-deck {
+  width: 100%;
+  padding: 0;
+  background: var(--cad-paper);
+  border-radius: 8px;
+  box-shadow: var(--cad-shadow);
+}
+.cad-input-dock, :deep(.cad-chatbox) { border-radius: 8px; }
+.cad-command-deck:focus-within { border-color: var(--cad-mint); }
+</style>
