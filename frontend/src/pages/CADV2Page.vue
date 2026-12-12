@@ -2,9 +2,11 @@
   <div class="v2-workspace flex h-full min-w-0 flex-1 flex-col bg-[#f7f9f8] text-slate-800">
     <header class="flex min-h-[64px] flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3">
       <div class="flex min-w-0 items-center gap-3">
+        <button v-if="!isLeftPanelShow && !standalone" class="secondary-button" title="工作区导航" @click="toggleLeftPanel"><Menu :size="16" /></button>
         <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800"><Box :size="21" :stroke-width="1.7" /></div>
-        <div class="min-w-0"><h1 class="truncate text-sm font-semibold">{{ document?.name || 'CAD 三维工作台' }}</h1><p class="mt-0.5 text-[11px] text-slate-500">参数化建模 · 精确几何 · 版本管理</p></div>
-        <span class="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">V2</span>
+        <div class="min-w-0"><h1 class="truncate text-sm font-semibold">{{ document?.name || 'CAD 三维工作台' }}</h1><p v-if="revision" class="mt-0.5 text-xs text-slate-500">{{ geometrySize }}</p></div>
+        <button class="secondary-button" title="设计需求栏" :aria-pressed="showDesign" @click="showDesign = !showDesign"><PanelLeft :size="16" /></button>
+        <button class="secondary-button" title="零件详情栏" :aria-pressed="showDetails" @click="showDetails = !showDetails"><PanelRight :size="16" /></button>
       </div>
       <div class="flex items-center gap-2">
         <RouterLink v-if="!standalone" to="/chat/cad" class="text-xs text-slate-500 hover:text-slate-800">二维 DXF</RouterLink>
@@ -16,8 +18,8 @@
       </div>
     </header>
 
-    <div class="v2-body grid min-h-0 flex-1 grid-cols-[300px_minmax(280px,1fr)_280px]">
-      <aside class="flex min-h-0 flex-col border-r border-slate-200 bg-white">
+    <div class="v2-body grid min-h-0 flex-1" :class="{ 'with-design': showDesign, 'with-details': showDetails }">
+      <aside v-show="showDesign" class="flex min-h-0 flex-col border-r border-slate-200 bg-white">
         <div class="border-b border-slate-100 p-4">
           <label class="section-label" for="document-select">零件文档</label>
           <select id="document-select" class="mt-2 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs" :value="document?.id || ''" :disabled="busy" @change="chooseDocument">
@@ -65,7 +67,7 @@
         <div class="border-t border-slate-100 px-4 py-3 text-[11px] leading-5 text-slate-400">参数化定义和工程文件保存在同一模型版本中。</div>
       </aside>
 
-      <main class="relative flex min-h-0 min-w-0 flex-col">
+      <main class="relative col-start-2 flex min-h-0 min-w-0 flex-col">
         <div class="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2 text-xs">
           <div class="flex shrink-0 gap-1 whitespace-nowrap" role="tablist" aria-label="模型显示方式"><button class="mode-button px-4" role="tab" :aria-selected="displayMode === '3d'" :class="{ 'is-active': displayMode === '3d' }" @click="displayMode = '3d'">三维模型</button><button class="mode-button px-4" role="tab" :aria-selected="displayMode === '2d'" :class="{ 'is-active': displayMode === '2d' }" @click="displayMode = '2d'">二维工程图</button></div>
           <span v-if="assembly" class="text-slate-500">装配体 · {{ assembly.instances.length }} 个组件</span>
@@ -80,7 +82,7 @@
         </footer>
       </main>
 
-      <aside class="flex min-h-0 flex-col border-l border-slate-200 bg-white">
+      <aside v-show="showDetails" class="flex min-h-0 flex-col border-l border-slate-200 bg-white">
         <div class="grid grid-cols-3 border-b border-slate-200" role="tablist" aria-label="零件详情">
           <button v-for="tab in tabs" :key="tab.id" class="border-b-2 px-2 py-3 text-xs" :class="activeTab === tab.id ? 'border-emerald-700 font-semibold text-emerald-800' : 'border-transparent text-slate-500'" role="tab" :aria-selected="activeTab === tab.id" @click="activeTab = tab.id">{{ tab.name }}</button>
         </div>
@@ -136,6 +138,8 @@
 </template>
 
 <script setup lang="ts">
+import { Menu, PanelLeft, PanelRight } from 'lucide-vue-next';
+import { useLeftPanel } from '@/composables/useLeftPanel';
 import { computed, onMounted, ref, watch } from 'vue';
 import { AlertCircle, ArrowUpRight, Box, Download, LoaderCircle, Plus, RefreshCw, RotateCcw, Send } from 'lucide-vue-next';
 import CAD3DViewer from '@/components/CAD3DViewer.vue';
@@ -146,6 +150,10 @@ import { cadErrorMessage, terminalCADJob, useCADV2Workspace } from '@/composable
 
 const { documents, document, revision, revisions, job, observedStages, error, connectionIssue, loadingDocument, busy, historical, clarificationJob,
   generate, edit, answerClarification, dismissClarification, restore, selectRevision, openDocument, newDocument, cancel, reconnect, initialize } = useCADV2Workspace();
+const { isLeftPanelShow, toggleLeftPanel } = useLeftPanel();
+const showDesign = ref(true);
+const showDetails = ref(true);
+watch(clarificationJob, pending => { if (pending) showDesign.value = true; });
 const defaultPrompt = '生成一块长 80 mm、宽 50 mm、厚 8 mm 的安装板，在四角开四个直径 6 mm 的通孔，孔中心的水平距离为 60 mm，垂直距离为 30 mm。';
 const examples = [
   { name: '四孔安装板 · 80 × 50 × 8', prompt: defaultPrompt },
@@ -263,6 +271,18 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .mode-button { flex: 1; padding: 6px 3px; border-radius: 5px; font-size: 11px; color: #64748b; }
 .mode-button.is-active { background: white; color: #166534; box-shadow: 0 1px 3px #0000000a; }
 .status-chip { padding: 2px 6px; border-radius: 5px; background: #f1f5f3; font-size: 10px; }
-@media (max-width: 1250px) { .v2-body { grid-template-columns: 250px minmax(240px,1fr); } .v2-body > aside:last-child { grid-column: 1 / -1; max-height: 300px; border-top: 1px solid #e2e8f0; } .v2-body { overflow: auto; } }
+.v2-body {
+  --design-width: 0px;
+  --details-width: 0px;
+  grid-template-columns: var(--design-width) minmax(0, 1fr) var(--details-width);
+}
+.v2-body.with-design { --design-width: clamp(244px, 21%, 344px); }
+.v2-body.with-details { --details-width: clamp(236px, 20%, 320px); }
+.v2-body > aside:last-child { grid-column: 3; }
+.secondary-button[aria-pressed="true"] { background: #e9f5f1; color: #176448; }
+.mode-button { white-space: nowrap; }
+.v2-workspace > header > div:first-child { flex: 1; }
+.v2-workspace > header button { flex-shrink: 0; white-space: nowrap; }
+.v2-body > main > div:first-child { flex-wrap: wrap; gap: 6px; }
 @media (max-width: 760px) { .v2-body { display: flex; flex-direction: column; overflow-y: auto; } .v2-body > aside:first-child { max-height: none; min-height: 360px; flex-shrink: 0; } .v2-body > main { min-height: 470px; flex-shrink: 0; } .v2-body > aside:last-child { min-height: 300px; flex-shrink: 0; } }
 </style>
