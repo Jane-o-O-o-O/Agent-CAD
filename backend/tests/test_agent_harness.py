@@ -161,3 +161,24 @@ def test_waiting_jobs_retain_the_exact_continuation_and_revision():
     assert "clarification_job_id=job1" in history and "expected_revision=r1" in history
     event.function_result["data"]["status"] = "completed"
     assert "clarification_job_id" not in _cad_job_history(event)
+
+
+async def test_interrupted_turn_rebuilds_agent_before_next_request(monkeypatch):
+    from agentscope.event import TextBlockDeltaEvent
+    from app.domain.models.message import Message
+    from app.domain.models.event import DoneEvent
+    from app.domain.services.flows import agentscope_flow
+
+    stream = [TextBlockDeltaEvent(reply_id="reply", block_id="block", delta="partial")]
+    flow = make_flow(stream, asyncio.Event())
+    flow._agent_options = {}
+    initial = flow.run(Message(message="first"))
+    await anext(initial)
+    await initial.aclose()
+
+    replacement = make_flow([], asyncio.Event())._agent
+    monkeypatch.setattr(agentscope_flow, "Agent", lambda: replacement)
+    resumed = [event async for event in flow.run(Message(message="second"))]
+    assert flow._agent is replacement
+    assert isinstance(resumed[-1], DoneEvent)
+    assert not flow._needs_fresh_agent

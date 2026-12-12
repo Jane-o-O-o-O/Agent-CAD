@@ -129,7 +129,7 @@ class AgentScopeFlow(BaseFlow):
     ) -> AsyncGenerator[BaseEvent, None]:
         self._done = False
         if self._needs_fresh_agent:
-            # Replan from durable history; pre-question tool calls used incomplete input.
+            # Replan after a pause, timeout or interrupted batch.
             self._agent = Agent(**self._agent_options)
             self._needs_fresh_agent = False
         content = message.message
@@ -154,8 +154,13 @@ class AgentScopeFlow(BaseFlow):
         if conversation_history:
             content = _with_conversation_history(content, conversation_history)
 
+        # A partially consumed SDK turn can contain unfinished tool batches.
+        # The next request must reconstruct its state from persisted events.
+        self._needs_fresh_agent = True
         async with aclosing(self._agent.reply_stream(UserMsg("user", content))) as stream:
             async for item in self._events(stream):
+                if isinstance(item, DoneEvent):
+                    self._needs_fresh_agent = False
                 yield item
 
     async def _events(self, reply_stream) -> AsyncGenerator[BaseEvent, None]:
@@ -229,7 +234,6 @@ class AgentScopeFlow(BaseFlow):
                 )
                 question = _cad_clarification_question(tool_name, result)
                 if question:
-                    self._needs_fresh_agent = True
                     yield MessageEvent(message=question)
                     yield WaitEvent()
                     return
@@ -245,7 +249,6 @@ class AgentScopeFlow(BaseFlow):
                     for call in event.tool_calls:
                         if call.name != "message_ask_user":
                             continue
-                        self._needs_fresh_agent = True
                         args = _parse_tool_args(call.input)
                         question = _question_message(args)
                         yield ToolEvent(
