@@ -46,12 +46,15 @@
           <div
             class="bg-[var(--background-white-main)] rounded-xl border border-[var(--border-main)] shadow-[0px_5px_16px_0px_var(--shadow-S),0px_0px_1.25px_0px_var(--shadow-XS)] backdrop-blur-3xl flex items-center justify-between py-[9px] pr-3 pl-4 sm:flex-row flex-col max-sm:gap-3 max-sm:p-2">
             <div class="flex items-center gap-0.5 w-full sm:flex-1">
-              <div class="w-6 h-6"><Bot :size="24" /></div>
+              <div class="mr-2 text-[var(--cad-mint)]"><Bot :size="20" /></div>
               <div>
-                <p class="text-sm text-[var(--text-primary)]">{{ replayCompleted ? 'CAD大王任务回放完成。' : 'CAD大王正在回放任务...' }}</p>
+                <p class="text-sm text-[var(--text-primary)]">{{ replayCompleted ? '回放完成' : '任务回放' }} · {{ played }} / {{ total }}</p>
               </div>
             </div>
             <div class="flex items-center flex-row gap-[8px] max-sm:w-full">
+              <select class="rounded-md border border-[var(--cad-line-soft)] bg-transparent p-2 text-sm" v-model.number="speed" aria-label="回放速度">
+                <option v-for="value in [0.5, 1, 2, 4]" :key="value" :value="value">{{ value }}×</option>
+              </select>
               <button @click="replayCompleted ? replay() : (jumpToEnd = true)"
                 class="inline-flex items-center justify-center whitespace-nowrap font-medium transition-colors hover:opacity-90 active:opacity-80 bg-[var(--Button-primary-brand)] text-[var(--text-white)] h-[36px] rounded-[10px] gap-[6px] text-sm min-w-16 px-[14px] py-[6px] max-sm:w-1/2"><span
                   class="text-sm">{{ replayCompleted ? '重放' : '跳转到结果' }}</span></button>
@@ -302,6 +305,11 @@ const resetState = () => {
   Object.assign(state, createInitialState());
 };
 
+const speed = ref(1);
+const played = ref(0);
+const total = ref(0);
+let disposed = false;
+
 const replay = async () => {
   if (!sessionId.value) {
     showErrorToast(t('Session not found'));
@@ -314,11 +322,15 @@ const replay = async () => {
   const session = await agentApi.getSharedSession(sessionId.value);
   realTime.value = true;
   isLoading.value = true;
+  total.value = session.events.length;
+  played.value = 0;
   for (const event of session.events) {
     if (!jumpToEnd.value) {
-      await new Promise(resolve => setTimeout(resolve, 300));
+      await new Promise(resolve => setTimeout(resolve, 300 / speed.value));
     }
+    if (disposed) return;
     handleEvent(event);
+    played.value += 1;
   }
   isLoading.value = false;
   replayCompleted.value = true;
@@ -380,6 +392,7 @@ onMounted(() => {
 
 // Clean up timer on unmount
 onUnmounted(() => {
+  disposed = true;
   if (countdownTimer) {
     clearInterval(countdownTimer);
     countdownTimer = null;
