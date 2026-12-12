@@ -1,14 +1,17 @@
 <template>
   <div class="flex h-full w-full min-w-0 bg-[#f3f5f4]">
-    <section class="flex h-full w-[430px] min-w-[340px] flex-col border-r border-slate-200 bg-white">
+    <section class="flex h-full w-[clamp(340px,29%,460px)] shrink-0 flex-col border-r border-slate-200 bg-white">
       <header class="flex h-14 items-center justify-between border-b border-slate-200 px-4">
-        <div class="min-w-0">
+        <button v-if="!isLeftPanelShow" title="工作区导航" class="mr-3 rounded p-2 hover:bg-slate-100" @click="toggleLeftPanel">
+          <PanelLeft :size="18" />
+        </button>
+        <div class="min-w-0 flex-1">
           <h1 class="truncate text-[15px] font-semibold text-slate-900">Agent-CAD</h1>
-          <p class="truncate text-xs text-slate-500">Mechanical 2D drawing</p>
+          <p class="truncate text-xs text-slate-500">二维机械制图</p>
         </div>
         <button
           class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
-          title="New CAD document"
+          title="新建图纸" :disabled="isBusy"
           @click="resetWorkspace">
           <SquarePen :size="17" />
         </button>
@@ -52,7 +55,8 @@
       <form class="border-t border-slate-200 p-3" @submit.prevent="handleGenerate">
         <ChatBoxFiles ref="cadFilesRef" :attachments="attachments" :liteUpload="true" />
         <textarea
-          v-model="prompt"
+          v-model="prompt" aria-label="制图需求"
+          @keydown.ctrl.enter.prevent="handleGenerate" @keydown.meta.enter.prevent="handleGenerate"
           class="h-28 w-full resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm leading-6 text-slate-900 outline-none focus:border-slate-500"
           placeholder="Draw a 120x80x10 mounting plate, R5 corners, four M6 holes, edge offset 12mm" />
         <div class="mt-2 flex items-center justify-between gap-2">
@@ -60,25 +64,25 @@
             <button
               type="button"
               class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50"
-              title="Attach reference file"
+              title="添加参考文件" :disabled="isBusy"
               @click="uploadFile">
               <Paperclip :size="16" />
             </button>
             <button
               type="button"
               class="inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              :disabled="!document"
+              :disabled="!document || isBusy"
               @click="addCenterSlot">
               <Plus :size="16" />
-              Add slot
+              添加槽孔
             </button>
           </div>
           <button
             type="submit"
-            class="inline-flex h-9 items-center gap-2 rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-400"
+            class="inline-flex h-9 items-center gap-2 rounded-md bg-emerald-700 px-3 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-400"
             :disabled="isBusy || !prompt.trim() || !allFilesUploaded">
             <Send :size="16" />
-            Generate
+            {{ isBusy ? "生成中" : !allFilesUploaded ? "上传中" : "生成图纸" }}
           </button>
         </div>
       </form>
@@ -87,9 +91,9 @@
     <section class="flex min-w-0 flex-1 flex-col">
       <header class="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4">
         <div class="min-w-0">
-          <div class="truncate text-sm font-medium text-slate-900">{{ document?.title || 'No drawing' }}</div>
+          <div class="truncate text-sm font-medium text-slate-900">{{ document?.title || '未命名图纸' }}</div>
           <div class="truncate text-xs text-slate-500">
-            {{ document ? `${document.entities.length} entities · version ${document.version} · ${document.units}` : 'Generate a drawing to begin' }}
+            {{ document ? `${document.entities.length} entities · version ${document.version} · ${document.units}` : '等待生成' }}
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -127,7 +131,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { Download, Paperclip, Plus, Send, SquarePen } from 'lucide-vue-next';
+import { useLeftPanel } from "@/composables/useLeftPanel";
+import { PanelLeft, Download, Paperclip, Plus, Send, SquarePen } from 'lucide-vue-next';
 import CADCanvas from '@/components/CADCanvas.vue';
 import ChatBoxFiles from '@/components/ChatBoxFiles.vue';
 import {
@@ -141,6 +146,7 @@ import {
 import type { FileInfo } from '@/api/file';
 import { showErrorToast, showSuccessToast } from '@/utils/toast';
 
+const { isLeftPanelShow, toggleLeftPanel } = useLeftPanel();
 const prompt = ref('Draw a 120x80x10 mounting plate, R5 corners, four M6 holes, edge offset 12mm');
 const document = ref<MechanicalCADDocument | null>(null);
 const isBusy = ref(false);
@@ -153,7 +159,7 @@ const messages = ref([
   {
     id: 'welcome',
     role: 'assistant',
-    content: 'Describe a mechanical 2D part. This MVP supports plate size, corner radius, holes, slots, notes, and DXF export.',
+    content: '请提供零件尺寸、孔位、圆角和槽孔要求。',
   },
 ]);
 
@@ -176,13 +182,13 @@ async function handleGenerate() {
   const text = prompt.value.trim();
   if (!text || isBusy.value) return;
   if (!allFilesUploaded.value) {
-    showErrorToast('Please wait for file uploads to finish');
+    showErrorToast('参考文件正在上传');
     return;
   }
   const files = cadFilesRef.value?.getFiles?.() ?? attachments.value;
   const attachmentIds = files.map(file => file.file_id).join(',');
   if (text === lastSubmittedPrompt.value && attachmentIds === lastSubmittedAttachmentIds.value) {
-    showErrorToast('This CAD request has already been generated');
+    showErrorToast('当前需求已生成');
     return;
   }
   isBusy.value = true;
@@ -196,7 +202,7 @@ async function handleGenerate() {
   try {
     const plan = await createCADPlanFromPrompt(text, files);
     planSteps.value = plan.steps.map(step => ({ ...step, status: 'pending' }));
-    messages.value.push({ id: crypto.randomUUID(), role: 'assistant', content: `I parsed the request into ${plan.steps.length} CAD operations and will draw them step by step.` });
+    messages.value.push({ id: crypto.randomUUID(), role: 'assistant', content: `已解析出 ${plan.steps.length} 个制图步骤。` });
 
     const created = await createCADDocument(plan.title);
     document.value = {
@@ -216,7 +222,7 @@ async function handleGenerate() {
       await delay(120);
     }
     messages.value.push({ id: crypto.randomUUID(), role: 'assistant', content: plan.message });
-    showSuccessToast('CAD drawing generated');
+    showSuccessToast('图纸已生成');
   } catch (error: any) {
     showErrorToast(error?.message || 'Failed to generate CAD drawing');
   } finally {
@@ -279,7 +285,7 @@ function resetWorkspace() {
     {
       id: 'welcome',
       role: 'assistant',
-      content: 'Describe a mechanical 2D part. This MVP supports plate size, corner radius, holes, slots, notes, and DXF export.',
+      content: '请提供零件尺寸、孔位、圆角和槽孔要求。',
     },
   ];
 }
