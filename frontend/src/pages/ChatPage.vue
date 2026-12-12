@@ -274,7 +274,9 @@ const cadBriefSummary = computed(() => {
 });
 
 // Reset all refs to their initial values
+let streamGeneration = 0;
 const resetState = () => {
+  streamGeneration += 1;
   toolsById.value.clear();
   // Cancel any existing chat connection
   if (cancelCurrentChat.value) {
@@ -617,6 +619,8 @@ const usePrompt = (value: string) => {
 const chat = async (message: string = '', files: FileInfo[] = []) => {
   if (!sessionId.value) return;
 
+  const generation = ++streamGeneration;
+  const current = () => generation === streamGeneration;
   // Cancel any existing chat connection before starting a new one
   if (cancelCurrentChat.value) {
     cancelCurrentChat.value();
@@ -654,7 +658,7 @@ const chat = async (message: string = '', files: FileInfo[] = []) => {
 
   try {
     // Use the split event handler function and store the cancel function
-    cancelCurrentChat.value = await agentApi.chatWithSession(
+    const cancel = await agentApi.chatWithSession(
       sessionId.value,
       message,
       lastEventId.value,
@@ -662,17 +666,18 @@ const chat = async (message: string = '', files: FileInfo[] = []) => {
                                         filename : file.filename})),
       {
         onOpen: () => {
-          console.log('Chat opened');
+          if (!current()) return;
           isLoading.value = true;
         },
         onMessage: ({ event, data }) => {
+          if (!current()) return;
           handleEvent({
             event: event as AgentSSEEvent['event'],
             data: data as AgentSSEEvent['data']
           });
         },
         onClose: () => {
-          console.log('Chat closed');
+          if (!current()) return;
           isLoading.value = false;
           // Clear the cancel function when connection is closed normally
           if (cancelCurrentChat.value) {
@@ -680,6 +685,7 @@ const chat = async (message: string = '', files: FileInfo[] = []) => {
           }
         },
         onError: (error) => {
+          if (!current()) return;
           console.error('Chat error:', error);
           isLoading.value = false;
           // Clear the cancel function when there's an error
@@ -689,7 +695,10 @@ const chat = async (message: string = '', files: FileInfo[] = []) => {
         }
       }
     );
+    if (current() && isLoading.value) cancelCurrentChat.value = cancel;
+    else cancel();
   } catch (error) {
+    if (!current()) return;
     console.error('Chat error:', error);
     isLoading.value = false;
     cancelCurrentChat.value = null;
@@ -756,6 +765,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  streamGeneration += 1;
   if (cancelCurrentChat.value) {
     cancelCurrentChat.value();
     cancelCurrentChat.value = null;
