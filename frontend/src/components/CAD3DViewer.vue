@@ -1,10 +1,10 @@
 <template>
   <div class="cad-3d relative h-full min-h-[360px] w-full overflow-hidden bg-[#f5f7f6]">
-    <div ref="host" class="h-full w-full" aria-label="三维 CAD 模型，可拖动旋转、滚轮缩放、右键平移" />
+    <div ref="host" class="h-full w-full focus-visible:outline-offset-[-3px]" tabindex="0" @keydown="cameraKey" @pointerdown="host?.focus({ preventScroll: true })" aria-label="三维 CAD 模型，可拖动旋转、滚轮缩放、右键平移" />
     <div class="absolute left-3 right-3 top-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
       <div class="pointer-events-auto flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm" aria-label="模型视角">
-        <button v-for="view in views" :key="view.id" class="viewer-button" :title="view.label" @click="setView(view.id)">{{ view.label }}</button>
-        <button class="viewer-button" title="适配模型" @click="fitModel()">适配</button>
+        <button v-for="(view, index) in views" :key="view.id" class="viewer-button" :title="`${view.label} (${index + 1})`" @click="setView(view.id)">{{ view.label }}</button>
+        <button class="viewer-button" title="适配模型 (F)" aria-label="适配模型" @click="fitModel()"><Maximize :size="15" /></button>
       </div>
       <div class="pointer-events-auto flex gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
         <button class="viewer-button" :aria-pressed="orthographic" @click="toggleProjection">{{ orthographic ? '正交' : '透视' }}</button>
@@ -21,7 +21,9 @@
       </div>
     </div>
     <div v-if="loading" class="absolute bottom-12 left-3 rounded-md border border-slate-200 bg-white/95 px-3 py-2 text-xs text-slate-600" role="status">正在加载此版本的三维预览…</div>
-    <div v-if="error" class="absolute bottom-12 left-3 right-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-700" role="alert">{{ error }}</div>
+    <div v-if="error" class="absolute bottom-12 left-3 right-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-700" role="alert">{{ error }}
+      <button v-if="revision" class="ml-3 underline" @click="loadRevision">重新加载</button>
+    </div>
     <div class="absolute bottom-3 left-3 right-3 flex flex-wrap justify-between gap-2 text-[11px] text-slate-500 pointer-events-none">
       <span class="rounded bg-white/85 px-2 py-1">拖动旋转 · 右键平移 · 滚轮缩放 · 点击选中</span>
       <span v-if="loadedRevision" class="rounded bg-white/85 px-2 py-1">预览版本 {{ loadedRevision.slice(0, 8) }} <span v-if="selected">· 已选中实体</span></span>
@@ -31,7 +33,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Box as BoxIcon } from 'lucide-vue-next';
+import { Box as BoxIcon, Maximize } from 'lucide-vue-next';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -115,6 +117,15 @@ function fitModel(direction?: THREE.Vector3) {
   if (camera instanceof THREE.OrthographicCamera) camera.zoom = Math.min(aspect, 1);
   controls.target.copy(center); updateProjection(); controls.update();
 }
+function cameraKey(event: KeyboardEvent) {
+  if (!loadedRevision.value || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  const view = views[Number(event.key) - 1];
+  if (view) setView(view.id);
+  else if (event.key.toLowerCase() === 'f') fitModel();
+  else return;
+  event.preventDefault();
+}
+
 function setView(view: string) {
   if (!camera) return;
   const directions: Record<string, [number, number, number]> = { iso: [1, -1, 0.8], front: [0, -1, 0], back: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0], top: [0, 0, 1], bottom: [0, 0, -1] };
