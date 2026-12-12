@@ -106,10 +106,16 @@
               </div>
               <div v-for="part in assembly.parts" :key="part.id" class="mt-2 flex justify-between text-[10px] text-slate-500"><span>{{ part.name || part.id }}</span><span>× {{ assembly.instances.filter(item => item.part_id === part.id).length }}</span></div>
             </section>
-            <h2 class="section-label">可编辑参数</h2>
+            <div class="flex items-center justify-between">
+              <h2 class="section-label">可编辑参数</h2>
+              <button v-if="parametersChanged" class="flex items-center gap-1 text-xs text-emerald-800"
+                :disabled="busy" @click="resetParameters" title="恢复此版本的参数">
+                <RotateCcw :size="13" />还原 {{ changedNames.size }} 项
+              </button>
+            </div>
             <form class="mt-4 space-y-3" @submit.prevent="applyParameters">
-              <div v-for="[name, parameter] in editableParameters" :key="name">
-                <label :for="`param-${name}`" class="flex justify-between gap-2 text-xs text-slate-600"><span class="truncate" :title="name">{{ parameter.label || name }}</span><span class="text-slate-400">{{ parameter.kind === 'length' ? revision?.ir.units : parameter.kind === 'angle' ? '°' : '' }}</span></label>
+              <div v-for="[name, parameter] in editableParameters" :key="name" :class="{ modified: changedNames.has(name) }">
+                <label :for="`param-${name}`" class="flex justify-between gap-2 text-xs text-slate-600"><span class="truncate" :title="name">{{ parameter.label || name }}</span><span v-if="changedNames.has(name)" class="text-emerald-800">原值 {{ parameter.value }}</span><span class="text-slate-500">{{ parameter.kind === 'length' ? revision?.ir.units : parameter.kind === 'angle' ? '°' : '' }}</span></label>
                 <input :id="`param-${name}`" v-model="parameterDraft[name]" type="number" :step="parameter.kind === 'integer' ? 1 : 'any'" :min="parameter.min" :max="parameter.max" :disabled="busy || historical" class="mt-1.5 w-full rounded-md border border-slate-200 px-2 py-2 text-sm outline-none focus:border-emerald-700 disabled:bg-slate-50" />
               </div>
               <p v-if="!editableParameters.length" class="text-xs text-slate-400">此模型没有直接可编辑的数值参数。</p>
@@ -183,7 +189,12 @@ const tabs = [{ id: 'parameters', name: '参数' }, { id: 'validation', name: '�
 const parameterDraft = ref<Record<string, string | number>>({});
 const editableParameters = computed(() => Object.entries(revision.value?.ir.parameters || {}).filter(([, value]) => value.editable && value.value !== null && !value.expression));
 const derivedParameters = computed(() => Object.entries(revision.value?.ir.parameters || {}).filter(([, value]) => !value.editable || !!value.expression));
-const parametersChanged = computed(() => editableParameters.value.some(([name, value]) => String(parameterDraft.value[name]) !== String(value.value)));
+const changedNames = computed(() => new Set(
+  editableParameters.value
+    .filter(([name, parameter]) => String(parameterDraft.value[name]) !== String(parameter.value))
+    .map(([name]) => name),
+));
+const parametersChanged = computed(() => changedNames.value.size > 0);
 const sortedRevisions = computed(() => [...revisions.value].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
 const progress = computed(() => Math.round(Math.max(0, Math.min(100, Number(job.value?.progress) || 0))));
 const activeReport = computed(() => job.value?.status === 'failed' ? job.value.report : revision.value?.report);
@@ -196,8 +207,11 @@ const geometrySize = computed(() => {
   const bbox = revision.value?.report?.geometry?.bbox as { size?: number[] } | undefined;
   return Array.isArray(bbox?.size) ? `${bbox.size.map(value => formatNumber(value)).join(' × ')} mm` : '尺寸待确认';
 });
-watch(() => revision.value?.id, () => {
+function resetParameters() {
   parameterDraft.value = Object.fromEntries(editableParameters.value.map(([name, value]) => [name, value.value as number]));
+}
+watch(() => revision.value?.id, () => {
+  resetParameters();
   hiddenInstances.value = [];
   if (!assembly.value?.instances.some(item => item.id === selectedInstanceId.value)) selectedInstanceId.value = '';
   if (!availableFormats.value.some(item => item.id === exportFormat.value)) exportFormat.value = 'step';
@@ -261,7 +275,9 @@ onMounted(() => { void initialize(); void getCachedClientConfig().then(config =>
 </script>
 
 <style scoped>
-.section-label { font-size: 11px; font-weight: 600; color: #475569; letter-spacing: .04em; }
+.modified input { border-color: #087968; background-color: #f0fdfa; }
+input[type="number"] { font-variant-numeric: tabular-nums; }
+.section-label { font-size: 12px; font-weight: 600; color: #475569; letter-spacing: 0; }
 .primary-button, .secondary-button { display: inline-flex; align-items: center; gap: 6px; border-radius: 7px; padding: 8px 11px; font-size: 12px; line-height: 18px; transition: background .15s; }
 .primary-button { background: #176448; color: white; border: 1px solid #176448; }
 .primary-button:hover { background: #12543c; }
