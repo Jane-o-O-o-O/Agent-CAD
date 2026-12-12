@@ -136,7 +136,7 @@ const createInitialState = () => ({
   plan: undefined as PlanEventData | undefined,
   lastNoMessageTool: undefined as ToolContent | undefined,
   lastMessageTool: undefined as ToolContent | undefined,
-  lastTool: undefined as ToolContent | undefined,
+  toolsById: new Map<string, ToolContent>(),
   lastEventId: undefined as string | undefined,
   attachments: [] as FileInfo[],
   showReplayOverlay: false,
@@ -159,7 +159,7 @@ const {
   title,
   plan,
   lastNoMessageTool,
-  lastTool,
+  toolsById,
   lastEventId,
   showReplayOverlay,
   countdown,
@@ -208,11 +208,10 @@ const handleMessageEvent = (messageData: MessageEventData) => {
 // Handle tool event
 const handleToolEvent = (toolData: ToolEventData) => {
   const lastStep = getLastStep();
-  let toolContent: ToolContent = {
-    ...toolData
-  }
-  if (lastTool.value && lastTool.value.tool_call_id === toolContent.tool_call_id) {
-    Object.assign(lastTool.value, toolContent);
+  const existing = toolsById.value.get(toolData.tool_call_id);
+  const toolContent: ToolContent = existing ?? reactive({ ...toolData });
+  if (existing) {
+    Object.assign(existing, toolData);
   } else {
     if (lastStep?.status === 'running') {
       lastStep.tools.push(toolContent);
@@ -222,7 +221,7 @@ const handleToolEvent = (toolData: ToolEventData) => {
         content: toolContent,
       });
     }
-    lastTool.value = toolContent;
+    if (toolContent.tool_call_id) toolsById.value.set(toolContent.tool_call_id, toolContent);
   }
   if (toolContent.name !== 'message') {
     lastNoMessageTool.value = toolContent;
@@ -298,6 +297,7 @@ const handleEvent = (event: AgentSSEEvent) => {
 
 // Reset all refs to their initial values
 const resetState = () => {
+  toolsById.value.clear();
   // Reset reactive state to initial values
   Object.assign(state, createInitialState());
 };
